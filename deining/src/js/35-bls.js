@@ -65,6 +65,8 @@ const BLS = (() => {
       renderer.configure(p);
       renderer.resize();
       const ritual = livingOn() && duration != null;
+      /* Golven op de maat: bij rust en versterken, niet bij verwerken (daar zo min mogelijk afleiding). */
+      const waves = !!Settings.g().waves && mood !== 'process' && p.soundOn;
       const INTRO = ritual ? (mood === 'process' ? 0.7 : 1.2) : 0;
       const SINK = ritual ? (mood === 'process' ? 0.9 : 1.4) : 0;
       if (duration != null) renderer.lastHit = duration - 0.05;
@@ -117,7 +119,8 @@ const BLS = (() => {
           if (duration != null && th >= duration - 0.05) break;
           const side = nextHalf % 2 === 0 ? -1 : 1;
           const abs = t0 + pausedTotal + th;
-          if (useAudio() && p.soundOn && p.sound !== 'sweep') Sound.hit(abs, side, p);
+          if (useAudio() && p.soundOn && p.sound !== 'sweep') Sound.hit(abs, side, p, mood);
+          if (useAudio() && waves) Sound.swash(abs, side, p, 60 / p.bpm);
           if (p.haptic) {
             const delay = Math.max(0, (abs - clock()) * 1000);
             setTimeout(() => { if (!done && pausedAt == null) Haptics.buzz(p.hapticMs); }, delay);

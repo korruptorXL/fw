@@ -314,6 +314,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await W(p, 'Even alles zachter'); await B(p, 'Start'); await stopSet(p);
     await C(p, 'Het gaat beter'); await p.waitForSelector('.ex-grid');
     await B(p, 'Terug'); await p.locator('.tool[data-go="journal"]').click();
+    await p.waitForSelector('.page.journal'); // schermwissel loopt via een vloeiende overgang
     const n = await p.locator('.j-item').count();
     check(n === 1, 'logboek houdt het voor deze sessie vast: ' + n);
   });

@@ -1,13 +1,17 @@
 // Deining als Mac-app: één venster met de web-app, Nederlandse menu's,
 // externe links in de browser, en het scherm aan tijdens oefeningen.
-const { app, BrowserWindow, Menu, shell, ipcMain, powerSaveBlocker, nativeTheme, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, powerSaveBlocker, nativeTheme, utilityProcess } = require('electron');
 const path = require('path');
 
 app.setName('Deining');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
+let tray = null;
 let blocker = null;
+/* Doorschijnend venster, behalve als 'Verminder transparantie' aan staat in Toegankelijkheid. */
+const translucent = () => process.platform === 'darwin' && !nativeTheme.prefersReducedTransparency;
+ipcMain.on('deining:translucent', (e) => { e.returnValue = translucent(); });
 const external = (url) => /^(https?|mailto|tel):/i.test(url);
 
 function stopBlocker() {
@@ -25,7 +29,9 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: 'Deining',
-    backgroundColor: '#0d2b33',
+    backgroundColor: translucent() ? '#00000000' : '#0d2b33',
+    vibrancy: translucent() ? 'under-window' : undefined,
+    visualEffectState: 'active',
     titleBarStyle: mac ? 'hidden' : 'default',
     trafficLightPosition: { x: 16, y: 13 },
     webPreferences: {
@@ -92,6 +98,45 @@ ipcMain.on('deining:wake', (_e, on) => {
   } else stopBlocker();
 });
 
+/* Snelstart: vanuit de menubalk en het Dock meteen een oefening of het logboek. */
+const QUICK = [
+  { label: 'Vrij ontspannen', go: { calm: 'vrij' } },
+  { label: 'Vlinderknuffel', go: { calm: 'vlinder' } },
+  { label: 'Rustige plek', go: { calm: 'plek' } },
+  { label: 'Overprikkeld', go: { calm: 'prikkels' } },
+  { label: 'Werkdag afsluiten', go: { calm: 'werkdag' } }
+];
+function goTo(where) {
+  const send = () => win.webContents.send('deining:go', where);
+  if (!win) { createWindow(); win.webContents.once('did-finish-load', () => setTimeout(send, 400)); return; }
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+  send();
+}
+function quickItems() {
+  return [
+    ...QUICK.map((q) => ({ label: q.label, click: () => goTo(q.go) })),
+    { type: 'separator' },
+    { label: 'Logboek', click: () => goTo({ view: 'journal' }) }
+  ];
+}
+function buildTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'trayTemplate.png'));
+  if (img.isEmpty()) return;
+  img.setTemplateImage(true);
+  tray = new Tray(img);
+  tray.setToolTip('Deining');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Deining', click: () => goTo({ view: 'home' }) },
+    { type: 'separator' },
+    { label: 'Tot rust komen', enabled: false },
+    ...quickItems(),
+    { type: 'separator' },
+    { role: 'quit', label: 'Stop Deining' }
+  ]));
+  if (app.dock) app.dock.setMenu(Menu.buildFromTemplate(quickItems()));
+}
+
 function buildMenu() {
   const template = [
     { label: 'Deining', submenu: [
@@ -146,4 +191,5 @@ app.whenReady().then(() => {
   });
   buildMenu();
   createWindow();
+  try { buildTray(); } catch (err) { /* geen menubalk-icoon, de app werkt gewoon */ }
 });

@@ -80,8 +80,9 @@ const Sound = (() => {
     return b;
   }
 
-  /* Eén tik op tijdstip t (audiotijd), kant -1 = links, 1 = rechts. */
-  function hit(t, side, p) {
+  /* Eén tik op tijdstip t (audiotijd), kant -1 = links, 1 = rechts.
+     mood kleurt de zachte toon: helder bij verwerken, een warme klokklank bij versterken. */
+  function hit(t, side, p, mood) {
     if (!ctx || !p.soundOn || p.sound === 'sweep') return;
     t = Math.max(t, ctx.currentTime + 0.005);
     const pan = clamp(side * (p.stereo / 100), -1, 1);
@@ -133,10 +134,61 @@ const Sound = (() => {
         break;
       }
       default: { /* zachte toon */
-        env(out, t, vol * 0.8, 0.008, L);
-        osc('sine', pitch, t, L + 0.01, out);
+        if (mood === 'install') {
+          /* warme klok: grondtoon met zachte boventonen die lang nazingen */
+          const decay = clamp(L * 4.5, 0.45, 1.1);
+          out.gain.value = 1;
+          [[1, 1], [2, 0.22], [3.01, 0.07]].forEach(([m, a]) => {
+            const g = ctx.createGain(); g.connect(out); env(g, t, vol * 0.62 * a, 0.006, decay / m ** 0.4);
+            osc('sine', pitch * m, t, decay, g);
+          });
+        } else if (mood === 'process') {
+          /* helder: korte toon met een vleugje octaaf, goed te volgen in een snel tempo */
+          env(out, t, vol * 0.8, 0.004, L);
+          osc('sine', pitch, t, L + 0.01, out);
+          const g = ctx.createGain(); g.gain.value = 0.14; g.connect(out);
+          osc('sine', pitch * 2, t, L * 0.6 + 0.01, g);
+        } else {
+          env(out, t, vol * 0.8, 0.008, L);
+          osc('sine', pitch, t, L + 0.01, out);
+        }
       }
     }
+  }
+
+  /* Een golf die aanspoelt aan de kant waar het licht omkeert: zacht ruisend water, op de maat. */
+  function swash(t, side, p, hp) {
+    if (!ctx) return;
+    const att = 0.14, st = Math.max(ctx.currentTime + 0.005, t - att);
+    const dec = clamp(hp * 0.9, 0.35, 1.5);
+    const vol = Math.max(0.0003, (p.volume / 100) * 0.3);
+    const s = ctx.createBufferSource();
+    s.buffer = brown;
+    const lp = biquad('lowpass', 900);
+    lp.frequency.setValueAtTime(420, st);
+    lp.frequency.linearRampToValueAtTime(1100, t);
+    lp.frequency.exponentialRampToValueAtTime(380, t + dec);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.exponentialRampToValueAtTime(vol, Math.max(st + 0.02, t));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    const pn = panNode(clamp(side * 0.75 * (p.stereo / 100), -1, 1));
+    s.connect(lp); lp.connect(g); g.connect(pn); pn.connect(master);
+    s.start(st, Math.random() * 2); s.stop(t + dec + 0.1); track(s);
+  }
+  /* Kleine klanken bij het kiezen: 'pick' (een keuze of een cijfer, v kleurt de toonhoogte) en 'go' (verder). */
+  function ui(kind, v) {
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime + 0.01, vol = 0.045;
+    const notes = kind === 'go' ? [[587.33, 0], [880, 0.07]] : [[v == null ? 784 : 880 - v * 26, 0]];
+    notes.forEach(([f, d]) => {
+      const g = ctx.createGain();
+      g.connect(master);
+      env(g, t + d, vol, 0.006, kind === 'go' ? 0.42 : 0.22);
+      osc('sine', f, t + d, 0.45, g);
+      const g2 = ctx.createGain(); g2.gain.value = 0.18; g2.connect(g);
+      osc('sine', f * 2.01, t + d, 0.3, g2);
+    });
   }
 
   function startSweep(p, t) {
@@ -295,5 +347,5 @@ const Sound = (() => {
     return true;
   }
 
-  return { ensure, unlock, now, running, hit, breathCue, closing, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
+  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
 })();

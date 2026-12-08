@@ -7,7 +7,7 @@ Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderd
 
 Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
 
-Huidige versie: **1.2.0**.
+Huidige versie: **1.3.0**.
 
 ## Wat staat waar
 
@@ -60,6 +60,7 @@ node test/tempo.js         # verwerken snel, versterken langzaam
 node test/sparkle.js       # levend licht
 node test/levend.js        # opkomen, rimpeling, spoor, ondergaan; decor verwerken en versterken
 node test/meelezen.js      # begeleiderslichtje en meelezen met de stem
+node test/v13.js           # logboek met zeegezichtjes, lichtvlek, klanken, rustset met echt geluid
 node test/breath-audio.js  # ademtonen en stem
 node test/brand.js         # logo's
 xvfb-run -a node test/electron.js   # Electron-app (na npm ci in mac/)
@@ -120,7 +121,7 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.2.0)
+## Mac-app bouwen (zoals versie 1.3.0)
 
 De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
 
@@ -128,18 +129,18 @@ De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-besta
 python3 build.py
 S=/tmp/deining_stage
 mkdir -p $S/node_modules
-cp mac/main.js mac/preload.js mac/stem.js $S/
+cp mac/main.js mac/preload.js mac/stem.js mac/trayTemplate.png mac/trayTemplate@2x.png $S/
 cp -r mac/web $S/web
 cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm64 $S/node_modules/
 python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
 cd mac
 npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.2.0 --build-version=12 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.3.0 --build-version=13 \
   --app-category-type=public.app-category.healthcare-fitness \
   --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
   --extra-resource=$PWD/voices --overwrite --out=$PWD/out
 cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.2.0.zip Deining.app "Lees mij.txt"
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.3.0.zip Deining.app "Lees mij.txt"
 ```
 
 Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo is 1.2.0 gebouwd.
@@ -150,6 +151,7 @@ De app is **niet ondertekend**: er is geen entitlements-bestand en geen Develope
 
 ## Versies
 
+- **1.3.0**: rijker geluid: bij rust en versterken spoelt er bij elke tik zacht een golf aan aan de kant van het licht; de zachte toon is helder bij verwerken en een warme klokklank bij versterken (instelling *Golven op de maat*). Kleine reacties: een zachte lichtvlek waar je drukt, een kleine klank bij een keuze of een cijfer (instelling *Zachte klank bij een keuze*). Het logboek toont elke sessie als zeegezichtje: hoge golven en een grauwe lucht bij veel spanning, een gladde zee en een opkomende zon als die zakt; nieuwe sessies bewaren het hele verloop. Vloeiende overgangen tussen schermen. Mac-app: doorschijnend venster (uit bij *Verminder transparantie*), snelstart via een icoon in de menubalk en via het Dock.
 - **1.2.0**: levendiger sets. Het licht komt aan het begin op uit zee en gaat aan het eind weer onder, terwijl de zee even stil en donker wordt. Bij elke tik rimpelt het water waar het licht omkeert, en een kort spoor laat zien waar het vandaan komt. Verwerken heeft een rustig decor (alleen zee, licht en spiegeling); versterken en het fijne gevoel krijgen een warme, gouden avond met glinstering en opstijgende stofjes. Het lichtje boven het gesprek gloeit mee met de stem, en met voorlezen aan komt elke alinea op zodra hij klinkt. Het tempo van de sets is niet veranderd. Alles valt weg met *Levende zee* uit of *minder beweging* in het systeem.
 - **1.1.5**: het versterken van de helpende gedachte en het toekomstbeeld gaat met langzame, korte sets (ongeveer half zo snel, hooguit 10 keer heen en weer); iets wat dwarszit en spanning in het toekomstbeeld worden snel verwerkt.
 - **1.1.4**: de zee bovenin volgt het spanningscijfer; afsluitmoment na Afronden (zonsopgang) en na zorgvuldig afsluiten (nacht); zachte overgangen tussen de vragen.

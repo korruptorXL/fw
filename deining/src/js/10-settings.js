@@ -22,7 +22,7 @@ const PROFILE_DEFAULTS = {
   }
 };
 
-const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true };
+const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true };
 
 const PRESETS = {
   calm: [
