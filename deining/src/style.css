@@ -141,6 +141,10 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 .s-orb{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#fff 0%,#ffe9cf 30%,rgba(255,215,166,.75) 55%,rgba(255,215,166,0) 72%);animation:breathe 7s ease-in-out infinite}
 .is-night .s-orb{background:radial-gradient(circle,#fff 0%,#eef1f7 30%,rgba(214,224,250,.7) 55%,rgba(214,224,250,0) 72%)}
 .is-night .s-sun::before{opacity:0}
+/* de begeleider spreekt: het lichtje gloeit mee met de stem, en de horizon glanst er zacht onder */
+.s-sun::after{content:"";position:absolute;inset:-22px;border-radius:50%;background:radial-gradient(circle,rgba(255,236,204,.85),rgba(255,214,160,.35) 38%,rgba(255,214,160,0) 70%);opacity:calc(var(--v,0)*.95);transform:scale(calc(.7 + var(--v,0)*.7));pointer-events:none}
+.is-night .s-sun::after{background:radial-gradient(circle,rgba(236,240,255,.8),rgba(210,222,255,.3) 38%,rgba(210,222,255,0) 70%)}
+.s-horizon::after{content:"";position:absolute;left:50%;top:-1px;width:min(520px,70vw);height:3px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(255,230,200,.9),rgba(255,230,200,0));opacity:calc(var(--v,0)*.8);pointer-events:none}
 .s-sky-warm,.s-sky-night,.s-sea{position:absolute;pointer-events:none}
 .s-sky-warm,.s-sky-night{inset:0;opacity:0;transition:opacity 4s ease}
 .s-sea{inset:0;width:100%;height:100%;z-index:2;display:block}
@@ -169,6 +173,11 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 .reveal .g-title,.reveal .g-p,.reveal .g-list,.reveal .g-box,.reveal .g-pic,.reveal .g-quote{animation:mist .95s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i)*.38s + var(--d0,0s))}
 .g-input.reveal,.s-actions.reveal{animation:mist .75s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d)}
 /* nieuwe tekst komt op uit de mist, de vorige ebt weg */
+.reveal .hold{opacity:0;animation:none!important}
+.reveal .rise{animation:mist .95s cubic-bezier(.2,.7,.2,1) both!important}
+/* meelezen: het stuk dat nu klinkt is helder, de rest even wat zachter */
+.g-msg [data-say]{transition:color .6s ease}
+.g-msg.speaking .g-p:not(.said),.g-msg.speaking .g-title:not(.said){color:rgba(238,243,238,.62)}
 @keyframes mist{from{opacity:0;filter:blur(6px);transform:translateY(12px)}70%{filter:blur(0)}to{opacity:1;filter:none;transform:none}}
 .s-body{position:relative}
 .g-ghost{position:absolute;pointer-events:none;animation:ebb .5s cubic-bezier(.4,0,.7,1) forwards}
@@ -226,6 +235,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 /* set: volledig scherm */
 .bls{position:fixed;inset:0;z-index:50;background:#000;opacity:0;transition:opacity .35s ease}
 .bls.on{opacity:1}
+.bls.settle{transition:opacity .85s ease}
 .outro{position:fixed;inset:0;z-index:60;background:#0b2b38;opacity:0;transition:opacity .7s ease;cursor:pointer;outline:none;-webkit-user-select:none;user-select:none;touch-action:none}
 .outro.on{opacity:1}
 .outro canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -387,6 +397,8 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 }
 @media (prefers-reduced-motion:reduce){
   .s-orb,.pic .tap{animation:none}
+  .reveal .rise{animation:none!important}
+  .s-sun::after,.s-horizon::after{display:none}
   .reveal .g-title,.reveal .g-p,.reveal .g-list,.reveal .g-box,.reveal .g-pic,.reveal .g-quote,.g-input.reveal,.s-actions.reveal{animation:none}
   .bls,.sheet-card,.sheet-back{transition:none}
   .outro,.outro-line,.outro-skip{transition-duration:.3s}

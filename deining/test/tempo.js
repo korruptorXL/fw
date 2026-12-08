@@ -25,7 +25,8 @@ async function measure(p) {
     const msg = await p.evaluate(() => [...document.querySelectorAll('.g-msg')].map((x) => x.textContent).join(' / '));
     throw new Error('geen set gestart; scherm: ' + msg);
   }
-  await wait(p, 600);
+  // Eerst komt het licht op uit zee (hooguit 1,2 s); daarna loopt de voortgangsbalk.
+  await wait(p, 1500);
   const read = () => p.evaluate(() => {
     const m = /scaleX\(([\d.]+)\)/.exec(document.querySelector('#bls-bar').style.transform || '');
     return { t: performance.now(), s: m ? +m[1] : 0, meta: document.querySelector('#bls-meta').textContent };

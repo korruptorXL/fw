@@ -11,7 +11,26 @@ const Speech = (() => {
   const ok = sys || NATURAL.length > 0;
   let voices = [];
   let onChange = null;
-  let token = 0, src = null, ctx = null, out = null;
+  let token = 0, src = null, ctx = null, out = null, an = null, anBuf = null;
+  /* Wie meeluistert (de begeleider): welk tekstdeel er nu klinkt, en hoe luid (voor het lichtje). */
+  let listener = null, speaking = false, part = -1, bump = 0;
+  function emit(on, i) {
+    speaking = on; part = on ? i : -1;
+    if (on) bump = performance.now();
+    if (listener) { try { listener({ speaking, part }); } catch (e) { /* niets */ } }
+  }
+  /* 0..1: luidheid van de stem. Natuurlijke stemmen meten we echt; bij systeemstemmen een zachte golf. */
+  function level() {
+    if (!speaking) return 0;
+    if (an && src) {
+      an.getFloatTimeDomainData(anBuf);
+      let sum = 0;
+      for (let i = 0; i < anBuf.length; i++) sum += anBuf[i] * anBuf[i];
+      return clamp(Math.sqrt(sum / anBuf.length) * 5.5, 0, 1);
+    }
+    const t = performance.now() / 1000, since = (performance.now() - bump) / 1000;
+    return clamp(0.32 + 0.22 * Math.abs(Math.sin(t * 6.1)) * (0.6 + 0.4 * Math.sin(t * 1.7)) + 0.3 * Math.exp(-since * 4), 0, 1);
+  }
   function load() {
     if (sys) { try { voices = window.speechSynthesis.getVoices().filter((v) => /^nl([-_]|$)/i.test(v.lang)); } catch (e) { voices = []; } }
     if (onChange) { try { onChange(); } catch (e) { /* niets */ } }
@@ -36,6 +55,7 @@ const Speech = (() => {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       try { ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination); } catch (e) { ctx = null; return null; }
+      try { an = ctx.createAnalyser(); an.fftSize = 512; anBuf = new Float32Array(an.fftSize); an.connect(out); } catch (e) { an = null; }
     }
     if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* niets */ } }
     return ctx;
@@ -44,6 +64,7 @@ const Speech = (() => {
     token++;
     if (src) { try { src.onended = null; src.stop(); } catch (e) { /* niets */ } src = null; }
     if (sys) { try { window.speechSynthesis.cancel(); } catch (e) { /* niets */ } }
+    if (speaking) emit(false);
   }
   function play(res, my) {
     return new Promise((resolve) => {
@@ -54,13 +75,14 @@ const Speech = (() => {
       buf.copyToChannel(data, 0);
       const s = c.createBufferSource();
       s.buffer = buf;
-      s.connect(out);
+      s.connect(an || out);
       s.onended = () => { if (src === s) src = null; resolve(); };
       src = s;
       s.start();
     });
   }
-  async function sayNatural(list, key, my) {
+  async function sayNatural(items, key, my) {
+    const list = items.map((x) => x.t);
     const speed = (Settings.g().rate || 1) * 0.92;
     let next = bridge.speak(key, list[0], speed);
     for (let i = 0; i < list.length; i++) {
@@ -68,18 +90,23 @@ const Speech = (() => {
       try { res = await next; } catch (e) { res = null; }
       if (my !== token) return;
       if (i + 1 < list.length) next = bridge.speak(key, list[i + 1], speed);
-      if (!res && i === 0) { saySystem(list); return; }
+      if (!res && i === 0) { saySystem(items); return; }
+      emit(true, items[i].i);
       await play(res, my);
       if (my !== token) return;
       if (i + 1 < list.length) await sleep(320);
     }
+    if (my === token) emit(false);
   }
-  function saySystem(list) {
+  function saySystem(items) {
     if (!sys) return;
-    const v = voice();
-    list.forEach((text) => {
+    const v = voice(), my = token;
+    items.forEach(({ t: text, i }, k) => {
       try {
         const u = new SpeechSynthesisUtterance(text);
+        u.onstart = () => { if (my === token) emit(true, i); };
+        u.onboundary = () => { bump = performance.now(); };
+        if (k === items.length - 1) u.onend = () => { if (my === token) emit(false); };
         u.lang = v ? v.lang : 'nl-NL';
         if (v) u.voice = v;
         u.rate = Settings.g().rate || 1;
@@ -90,7 +117,8 @@ const Speech = (() => {
   function say(parts, force) {
     if (!ok || (!Settings.g().speech && !force)) return;
     stop();
-    const list = [].concat(parts).map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    /* i = plek in de oorspronkelijke lijst, zodat de begeleider weet welk stuk tekst er klinkt */
+    const list = [].concat(parts).map((t, i) => ({ t: String(t || '').replace(/\s+/g, ' ').trim(), i })).filter((x) => x.t);
     if (!list.length) return;
     const nat = NATURAL.find((v) => v.id === currentId());
     if (nat) { sayNatural(list, nat.key, token).catch(() => { /* niets */ }); return; }
@@ -109,7 +137,9 @@ const Speech = (() => {
     if (!sys) return;
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch (e) { /* niets */ }
   }
-  return { ok, natural: NATURAL, say, stop, unlock, warm, load, currentId, voices: () => voices, onVoices: (f) => { onChange = f; } };
+  /* Zou say() nu echt voorlezen? */
+  const willSpeak = () => ok && !!Settings.g().speech;
+  return { ok, natural: NATURAL, say, stop, level, willSpeak, onState: (f) => { listener = f; }, speaking: () => speaking, unlock, warm, load, currentId, voices: () => voices, onVoices: (f) => { onChange = f; } };
 })();
 
 /* Paneel onderin voor keuzes en bevestigingen (de sandbox kent geen confirm()). */
@@ -183,7 +213,27 @@ const Guide = (() => {
   function revealAll() {
     if (!refs) return;
     [refs.msg, refs.input, refs.actions].forEach((n) => n.classList.remove('reveal'));
+    release(Infinity);
   }
+  /* Meelezen: tijdens het voorlezen komt elk stuk tekst op zodra het klinkt, en licht het stuk
+     dat nu klinkt iets op. Valt de stem weg, dan komt de rest na een ruime tijd vanzelf. */
+  let holdT = [];
+  function release(upTo) {
+    if (!refs) return;
+    $$('[data-say]', refs.msg).forEach((el) => {
+      if (+el.dataset.say <= upTo && el.classList.contains('hold')) { el.classList.remove('hold'); el.classList.add('rise'); }
+    });
+    if (upTo === Infinity) { holdT.forEach(clearTimeout); holdT = []; }
+  }
+  function onSpeech({ speaking, part }) {
+    if (!refs) return;
+    const msg = refs.msg;
+    msg.classList.toggle('speaking', speaking);
+    $$('[data-say]', msg).forEach((el) => el.classList.toggle('said', speaking && +el.dataset.say === part));
+    if (speaking) release(part); else release(Infinity);
+    if (typeof Session !== 'undefined' && Session.voice) Session.voice(speaking);
+  }
+  Speech.onState(onSpeech);
   function ask(s) {
     if (pending) { const p = pending; pending = null; p.reject(new Signal('replaced')); }
     return new Promise((resolve, reject) => { pending = { resolve, reject }; render(s); });
@@ -242,14 +292,32 @@ const Guide = (() => {
     const ebb = reveal && ghost(msg);
     const d0 = ebb ? 0.22 : 0;
     let i = 0, html = '';
-    if (s.title) html += '<h2 class="g-title" style="--i:' + i++ + '">' + esc(s.title) + '</h2>';
+    /* data-say: plek in de lijst die voorgelezen wordt (titel, alinea's, citaat, slot) */
+    const after = [].concat(s.textAfter || []).filter(Boolean);
+    const sq = 1 + paras.length, sa = sq + (s.quote ? 1 : 0);
+    if (s.title) html += '<h2 class="g-title" data-say="0" style="--i:' + i++ + '">' + esc(s.title) + '</h2>';
     if (s.picture && PICTURES[s.picture]) html += '<div class="g-pic" style="--i:' + i++ + '">' + PICTURES[s.picture] + '</div>';
-    paras.forEach((p) => { html += '<p class="g-p" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
-    if (s.quote) html += '<blockquote class="g-quote" style="--i:' + i++ + '">' + esc(s.quote) + '</blockquote>';
-    [].concat(s.textAfter || []).filter(Boolean).forEach((p) => { html += '<p class="g-p" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
+    paras.forEach((p, k) => { html += '<p class="g-p" data-say="' + (1 + k) + '" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
+    if (s.quote) html += '<blockquote class="g-quote" data-say="' + sq + '" style="--i:' + i++ + '">' + esc(s.quote) + '</blockquote>';
+    after.forEach((p, k) => { html += '<p class="g-p" data-say="' + (sa + k) + '" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
     if (s.list) html += '<ul class="g-list" style="--i:' + i++ + '">' + s.list.map((li) => '<li>' + tpl(li, vars) + '</li>').join('') + '</ul>';
     if (s.box) html += '<div class="g-box ' + (s.box.tone || '') + '" style="--i:' + i++ + '">' + s.box.html + '</div>';
     msg.innerHTML = html;
+    msg.classList.remove('speaking');
+    holdT.forEach(clearTimeout); holdT = [];
+    /* Met voorlezen aan: de eerste zin komt meteen, de rest op het moment dat hij klinkt. */
+    const follow = reveal && Speech.willSpeak();
+    if (follow) {
+      const said = $$('[data-say]', msg);
+      let at = 1.6;
+      said.forEach((el, k) => {
+        if (k === 0) return;
+        el.classList.add('hold');
+        at += 1.2 + (said[k - 1].textContent.length * 0.075) / (Settings.g().rate || 1);
+        const n = +el.dataset.say;
+        holdT.push(setTimeout(() => release(n), at * 1300));
+      });
+    }
     const d = (reveal ? Math.min(i, 6) * 0.38 + d0 : 0).toFixed(2) + 's';
     [msg, input, actions].forEach((n) => { n.classList.remove('reveal'); n.style.setProperty('--d', d); n.style.setProperty('--d0', d0 + 's'); });
     void msg.offsetWidth;
@@ -258,7 +326,9 @@ const Guide = (() => {
     renderActions(s);
     window.scrollTo(0, 0);
     try { msg.focus({ preventScroll: true }); } catch (e) { /* niets */ }
-    Speech.say([s.title].concat(paras.map((p) => tplPlain(p, vars)), s.quote ? [s.quote] : [], [].concat(s.textAfter || []).map((p) => tplPlain(p, vars))));
+    Speech.say([s.title].concat(paras.map((p) => tplPlain(p, vars)), s.quote ? [s.quote] : [], after.map((p) => tplPlain(p, vars))));
+    /* Zonder stem 'spreekt' het lichtje toch even mee terwijl de tekst opkomt. */
+    if (!Speech.willSpeak() && typeof Session !== 'undefined' && Session.murmur) Session.murmur(reveal ? Math.min(i, 6) * 0.38 + 0.9 : 0.6);
   }
 
   function noteHtml(inp) {

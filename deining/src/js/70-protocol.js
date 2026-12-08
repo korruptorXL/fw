@@ -56,8 +56,10 @@ const slowSet = (s) => ({ profile: installProfile(s), tag: 'langzaam' });
 async function runSet(s, instruction, opts = {}) {
   const p = opts.profile || procProfile(s);
   s.sets++;
+  /* Verwerken (het eigen verwerkingsprofiel) krijgt een rustig decor; versterken en het fijne gevoel een warm, gouden decor. */
+  const mood = opts.mood || (opts.profile ? 'install' : 'process');
   const res = await BLS.run({
-    profile: p, cycles: opts.cycles || p.cycles, instruction: instruction || followText(p),
+    mood, profile: p, cycles: opts.cycles || p.cycles, instruction: instruction || followText(p),
     meta: 'Set ' + s.sets + (opts.tag ? ', ' + opts.tag : s.heavier && !opts.profile ? ', zwaarder' : ''), countdown: opts.countdown
   });
   saveDraft(s);

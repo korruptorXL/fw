@@ -43,6 +43,8 @@ const PALETTES = {
   evening: { sky: ['#0b2b38', '#1b4855', '#3b6b70'], glow: [255, 200, 150, 0.30], sea: ['#184753', '#0e3540', '#071f27'], line: 'rgba(255,230,205,0.38)', wave: '214,236,232', orb: '#ffd7a6' },
   morning: { sky: ['#123a4f', '#3e6f80', '#b39a8a'], glow: [255, 214, 176, 0.34], sea: ['#2a5a66', '#164452', '#0a2731'], line: 'rgba(255,236,214,0.45)', wave: '226,240,238', orb: '#ffdcb0' },
   day: { sky: ['#123f52', '#2f6878', '#7da7aa'], glow: [255, 244, 220, 0.20], sea: ['#215763', '#123f4b', '#082730'], line: 'rgba(240,248,245,0.42)', wave: '230,244,242', orb: '#fff1d6' },
+  /* Versterken: dezelfde avond, maar warmer en gouden, voor een helpende gedachte of een fijn beeld. */
+  golden: { sky: ['#123447', '#3d5a63', '#a77c5e'], glow: [255, 186, 112, 0.46], sea: ['#21505a', '#123b45', '#082029'], line: 'rgba(255,214,160,0.5)', wave: '240,226,205', orb: '#ffd08a' },
   night: { sky: ['#040c17', '#0a1d2c', '#15303d'], glow: [190, 205, 255, 0.10], sea: ['#0d2833', '#081c24', '#040e13'], line: 'rgba(200,215,255,0.22)', wave: '190,210,235', orb: '#ece8dc', stars: true }
 };
 function paletteNow(d) {
@@ -283,6 +285,10 @@ class BlsRenderer {
     this.cloudsOn = !!opts.clouds;
     this.flock = null; this.nextFlock = 7 + Math.random() * 4;
     this.layers = [];
+    /* mood: 'calm' (tot rust komen), 'process' (verwerken: rustig decor), 'install' (versterken: warm en gouden).
+       emerge: 1 = licht boven water, 0 = onder water (opkomen en ondergaan). hush: 0..1, de zee wordt stil en donker.
+       hold: tijdstip waarop de beweging stilstaat (na de laatste heen-en-weer). */
+    this.mood = 'calm'; this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = [];
   }
   configure(p) { this.p = Object.assign({}, p); this.dirty = true; }
   setScene(o) {
@@ -291,6 +297,8 @@ class BlsRenderer {
     if (o.sparkle !== undefined) this.sparkleOn = !!o.sparkle;
     if (o.clouds !== undefined) this.cloudsOn = !!o.clouds;
     if (o.palette) this.palName = o.palette;
+    if (o.mood) this.mood = o.mood;
+    this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = [];
     this.flock = null;
     this.dirty = true;
   }
@@ -344,6 +352,8 @@ class BlsRenderer {
     this.sparkle = this.sparkleOn && this.reflect && round;
     if (this.sparkle) this.makeSparkle();
     if (this.cloudsOn) this.makeClouds();
+    this.motes = null;
+    if (this.mood === 'install' && p.bg === 'sea' && this.living) this.makeMotes();
     const { ax } = this.geom();
     if (p.mode === 'lightbar') {
       let n = clamp(Math.round((ax * 2) / 34), 9, 27);
@@ -398,7 +408,8 @@ class BlsRenderer {
   /* Het licht leeft zoals de zon boven zee: een ademende gloed, vage stralen en een glinsterpad op het water. */
   makeSparkle() {
     const p = this.p, H = this.H, y0 = H * this.horizon;
-    const base = hexRgb(p.color);
+    let base = hexRgb(p.color);
+    if (this.mood === 'install') base = base.map((v, i) => Math.round(v + ([255, 196, 120][i] - v) * 0.55));
     this.spRgb = base.map((v) => Math.round(v + (255 - v) * 0.45));
     this.halo = makeHalo(base.map((v) => Math.round(v + (255 - v) * 0.3)));
     this.glintStar = makeGlint(this.spRgb);
@@ -465,6 +476,94 @@ class BlsRenderer {
     }
     g.restore();
   }
+  /* Versterken: gouden stofjes die traag boven het water opstijgen, rond het midden, ver van de baan van het licht. */
+  makeMotes() {
+    const rnd = seeded(808);
+    this.motes = [];
+    for (let i = 0; i < 34; i++) {
+      this.motes.push({ x: rnd() * 2 - 1, y: rnd(), rate: 0.02 + rnd() * 0.03, sway: 0.4 + rnd() * 0.8, ph: rnd() * 6.283, tw: 0.6 + rnd() * 1.2, s: 0.7 + rnd() * 1.1 });
+    }
+  }
+  drawMotes(t) {
+    if (!this.motes) return;
+    const g = this.g, W = this.W, y0 = this.H * this.horizon, span = Math.min(y0 * 0.42, 220);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = 'rgb(255,188,104)';
+    for (const m of this.motes) {
+      const u = (m.y + t * m.rate) % 1;
+      const x = W / 2 + m.x * W * 0.46 + Math.sin(t * 0.3 * m.sway + m.ph) * 14;
+      const y = y0 - 6 - u * span;
+      const life = Math.sin(Math.PI * u);
+      const a = life * (0.18 + 0.5 * Math.pow(Math.max(0, Math.sin(t * m.tw + m.ph)), 3)) * (1 - this.hush);
+      if (a < 0.02) continue;
+      g.globalAlpha = Math.min(1, a);
+      g.beginPath(); g.arc(x, y, m.s, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+  /* Bij elke tik raakt het licht het water: een rimpeling die uitdijt en vervaagt. Ze hoort bij de tik,
+     dus ze ligt precies op het moment en de plek waar het licht omkeert. */
+  drawRipples(t, cx, cy, ax, ay, alpha) {
+    const p = this.p, hp = 60 / p.bpm;
+    const life = clamp(hp * 1.1, 0.5, 1.15);
+    const water = this.reflect;
+    const list = [];
+    const tm = this.hold != null ? Math.min(t, this.hold) : t;
+    let k = Math.max(0, Math.floor(tm / hp) + 1);
+    for (let guard = 0; guard < 8 && k >= 0; guard++, k--) {
+      const ht = hitTime(k, p);
+      if (ht > tm + 1e-6 || ht >= this.lastHit) continue;
+      if (t - ht > life) break;
+      list.push({ age: (t - ht) / life, x: k === 0 ? -1 : (k - 1) % 2 === 0 ? 1 : -1 });
+    }
+    this.extraRipples.forEach((r) => { const a = (t - r.t) / (life * 1.4); if (a >= 0 && a < 1) list.push({ age: a, x: r.x, big: true }); });
+    if (!list.length) return;
+    const g = this.g, size = p.size, c = hexRgb(p.color).map((v) => Math.round(v + (255 - v) * 0.35)).join(',');
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const r of list) {
+      const [x, y] = this.pathPos({ x: r.x, y8: 0 }, cx, cy, ax, ay);
+      for (let ring = 0; ring < 2; ring++) {
+        const u = r.age - ring * 0.18;
+        if (u <= 0 || u >= 1) continue;
+        const e = 1 - Math.pow(1 - u, 2.2);
+        const fade = Math.pow(1 - u, 1.8) * (ring ? 0.55 : 1) * (r.big ? 1.2 : 1);
+        g.strokeStyle = 'rgba(' + c + ',' + (0.5 * fade * alpha).toFixed(3) + ')';
+        g.lineWidth = Math.max(0.8, size * 0.035) * (1.4 - u * 0.6);
+        g.beginPath();
+        if (water) {
+          const rx = size * (0.35 + e * (r.big ? 2.1 : 1.5)), ry = rx * 0.2;
+          g.ellipse(x, cy + size * 0.46, rx, ry, 0, 0, Math.PI * 2);
+        } else {
+          g.arc(x, y, size * (0.55 + e * 0.9), 0, Math.PI * 2);
+        }
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+  /* Een kort, zacht spoor achter het licht: het oog ziet waar het vandaan komt. */
+  drawStreak(t, cx, cy, ax, ay, alpha) {
+    const p = this.p, g = this.g, n = 10, span = Math.min(0.13, (60 / p.bpm) * 0.24);
+    const c = hexRgb(p.color).map((v) => Math.round(v + (255 - v) * 0.25)).join(',');
+    const tm = (x) => (this.hold != null ? Math.min(x, this.hold) : x);
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(this.pathPos(motion(Math.max(0, tm(t - (span * i) / n)), p), cx, cy, ax, ay));
+    const [hx, hy] = pts[0], [ex, ey] = pts[n];
+    if (Math.hypot(hx - ex, hy - ey) < p.size * 0.3) return;
+    const grd = g.createLinearGradient(hx, hy, ex, ey);
+    grd.addColorStop(0, 'rgba(' + c + ',' + (0.34 * alpha).toFixed(3) + ')');
+    grd.addColorStop(1, 'rgba(' + c + ',0)');
+    g.save();
+    g.strokeStyle = grd;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineWidth = p.size * 0.3;
+    g.beginPath(); g.moveTo(hx, hy);
+    for (let i = 1; i <= n; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.stroke();
+    g.restore();
+  }
   makeLayers(pal) {
     const W = this.W, H = this.H, y0 = H * this.horizon, ld = Math.min(this.dpr, 1.5);
     WAVE_BANDS.forEach((b) => {
@@ -502,7 +601,7 @@ class BlsRenderer {
       this.layers.forEach((L) => {
         const o = (((t * L.speed) % W) + W) % W;
         const sw = breath != null ? (breath - 0.5) * 2 : Math.sin((2 * Math.PI * t) / 9.5 + L.ph);
-        g.drawImage(L.cv, -o, L.top - sw * L.amp, W * 2, L.h);
+        g.drawImage(L.cv, -o, L.top - sw * L.amp * (1 - 0.75 * this.hush), W * 2, L.h);
       });
     }
     if (this.twinkle && this.twinkle.length) {
@@ -583,9 +682,15 @@ class BlsRenderer {
     g.drawImage(this.bgCanvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.time = t;
-    if (p.bg === 'sea') { this.drawLiving(t, breath); this.drawBirds(t); }
+    if (p.bg === 'sea') { this.drawLiving(t, breath); this.drawBirds(t); this.drawMotes(t); }
     if (this.cloudsOn && breath != null && p.mode !== 'none') this.drawClouds(t, breath);
-    const m = motion(t, p);
+    if (this.hush > 0.002) {
+      g.globalAlpha = 1;
+      g.fillStyle = 'rgba(3,12,16,' + (0.5 * this.hush).toFixed(3) + ')';
+      g.fillRect(0, 0, this.W, this.H);
+    }
+    const tm = this.hold != null ? Math.min(t, this.hold) : t;
+    const m = motion(tm, p);
     this.lastX = m.x;
     const { cx, cy, ax, ay } = this.geom();
     if (p.mode === 'none') this.drawNone(m, alpha);
@@ -594,6 +699,8 @@ class BlsRenderer {
     else this.drawBall(t, m, alpha, cx, cy, ax, ay);
     g.globalAlpha = 1;
   }
+  /* Levende extra's (rimpeling, spoor) alleen met 'Levende zee' aan en zonder 'minder beweging'. */
+  lively() { return livingOn(); }
   drawBall(t, m, alpha, cx, cy, ax, ay) {
     const p = this.p;
     const flap = p.shape === 'butterfly' ? 0.62 + 0.38 * Math.abs(Math.cos(t * 7)) : 1;
@@ -611,7 +718,17 @@ class BlsRenderer {
         this.stampSprite(this.sprite, x, y, alpha * (0.2 - i * 0.03), flap);
       }
     }
-    const [x, y] = this.pathPos(m, cx, cy, ax, ay);
+    let [x, y] = this.pathPos(m, cx, cy, ax, ay);
+    const em = this.emerge, lively = this.lively();
+    if (lively) this.drawRipples(t, cx, cy, ax, ay, alpha);
+    if (em < 0.999) {
+      /* Opkomen uit zee (of ondergaan): het licht schuift omhoog door de waterlijn. */
+      const e = em * em * (3 - 2 * em);
+      alpha *= Math.min(1, e * 1.4);
+      if (this.p.bg === 'sea') y += (1 - e) * p.size * 0.95;
+    } else if (lively && p.motion !== 'jump' && !p.trail) {
+      this.drawStreak(t, cx, cy, ax, ay, alpha);
+    }
     if (this.reflect && this.refl) {
       const k = this.living ? 1 + 0.07 * Math.sin(t * 1.3) : 1;
       const rw = (this.refl.w / this.dpr) * k, rh = this.refl.h / this.dpr;
@@ -619,12 +736,16 @@ class BlsRenderer {
       this.g.drawImage(this.refl.cv, x - rw / 2, cy + p.size * 0.45, rw, rh);
       if (this.sparkle) this.drawGlints(t, x, cy, alpha);
     }
+    const clipped = em < 0.999 && p.bg === 'sea';
+    if (clipped) { this.g.save(); this.g.beginPath(); this.g.rect(0, 0, this.W, cy + p.size * 0.12); this.g.clip(); }
     if (this.sparkle) this.drawHalo(t, x, y, alpha);
     this.stampSprite(this.sprite, x, y, alpha, flap);
     if (this.sparkle) this.drawRays(t, x, y, alpha);
+    if (clipped) this.g.restore();
     this.g.globalAlpha = 1;
   }
   drawBar(m, alpha, cx, cy, ax) {
+    alpha *= this.emerge;
     const n = this.barN, bright = this.p.brightness / 100;
     for (let i = 0; i < n; i++) {
       const xi = -1 + (2 * i) / (n - 1);
@@ -642,6 +763,7 @@ class BlsRenderer {
     }
   }
   drawTwo(m, alpha, cx, cy, ax) {
+    alpha *= this.emerge;
     let L, R;
     if (this.p.motion === 'jump') {
       L = m.x < 0 ? m.fade : 1 - m.fade;
