@@ -8,10 +8,32 @@ function onGlobalClick(e) {
   if (t.dataset.start === 'emdr') runProtocol({ example: t.dataset.example || null });
 }
 
+/* Kleine reacties: een zachte lichtvlek waar je drukt, en een zachte klank bij een keuze. */
+const GLOW_SEL = '.btn,.choice,.tick,.chip,.tool,.pill,.cog,.bls-btn';
+function onPressGlow(e) {
+  const t = e.target.closest(GLOW_SEL);
+  if (!t || !livingOn() || t.disabled) return;
+  const r = t.getBoundingClientRect();
+  t.style.setProperty('--gx', (e.clientX - r.left).toFixed(0) + 'px');
+  t.style.setProperty('--gy', (e.clientY - r.top).toFixed(0) + 'px');
+  t.classList.remove('glow'); void t.offsetWidth; t.classList.add('glow');
+  clearTimeout(t._glowT);
+  t._glowT = setTimeout(() => t.classList.remove('glow'), 700);
+}
+function onPickSound(e) {
+  if (!Settings.g().uiSound || BLS.isRunning()) return;
+  const t = e.target.closest('.choice,.tick,.chip,.btn.primary,.cog');
+  if (!t || t.disabled) return;
+  if (t.classList.contains('tick')) Sound.ui('pick', +t.dataset.v);
+  else if (t.classList.contains('btn')) Sound.ui('go');
+  else Sound.ui('pick');
+}
+
 function boot(data) {
   document.documentElement.lang = 'nl';
   if (window.deiningNative && window.deiningNative.mac) {
     document.documentElement.classList.add('mac-app');
+    if (window.deiningNative.translucent) document.documentElement.classList.add('translucent');
     const strip = document.createElement('div');
     strip.className = 'drag-strip';
     document.body.appendChild(strip);
@@ -29,6 +51,17 @@ function boot(data) {
   document.addEventListener('pointerdown', unlock, true);
   document.addEventListener('keydown', unlock, true);
   document.addEventListener('click', onGlobalClick);
+  document.addEventListener('pointerdown', onPressGlow);
+  document.addEventListener('click', onPickSound);
+  /* Mac-app: snelstart vanuit de menubalk of het Dock */
+  if (window.deiningNative && typeof window.deiningNative.onGo === 'function') {
+    window.deiningNative.onGo((where) => {
+      if (BLS.isRunning() || Session.isOpen()) return;
+      if (!Store.get('accepted', null)) { App.go('disclaimer', { first: true }); return; }
+      if (where && where.calm) runCalm(where.calm);
+      else if (where && where.view) App.go(where.view);
+    });
+  }
   if (Settings.g().speech) setTimeout(() => Speech.warm(), 1500);
   const views = ['home', 'calm', 'settings', 'journal', 'help', 'examples'];
   if (!Store.get('accepted', null)) App.go('disclaimer', { first: true });

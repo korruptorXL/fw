@@ -21,7 +21,8 @@ function summarize(s) {
     emotions: s.emotions, body: s.body, sudStart: s.sudStart, sudEnd: s.sudEnd ?? s.sudNow,
     vocStart: s.vocStart, vocEnd: s.vocEnd ?? s.vocNow, sets: s.sets, notes: s.notes, status: s.status,
     startedAt: s.startedAt, endedAt: s.endedAt, ff: s.ffChain, referral: !!s.referral, ecological: !!s.ecological,
-    future: s.future || null, tensionEnd: s.tensionEnd ?? null
+    future: s.future || null, tensionEnd: s.tensionEnd ?? null,
+    sudHistory: (s.sudHistory || []).map((x) => x.v).filter((v) => v != null).slice(-40)
   };
 }
 function finishSession(s, status) {

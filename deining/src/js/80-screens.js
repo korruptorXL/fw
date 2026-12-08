@@ -18,6 +18,10 @@ const App = {
   view: null,
   preview: null,
   go(name, params = {}) {
+    /* Vloeiende overgang tussen schermen (waar de browser het kan), behalve bij minder beweging. */
+    if (!params._vt && document.startViewTransition && livingOn() && this.view && this.view !== 'session' && this.view !== name) {
+      try { document.startViewTransition(() => this.go(name, Object.assign({}, params, { _vt: true }))); return; } catch (e) { /* gewoon doorgaan */ }
+    }
     if (this.preview) { this.preview.stop(); this.preview = null; }
     Speech.stop();
     const root = $('#app');
@@ -456,8 +460,11 @@ function renderGeneral(body) {
       : '<p class="hint">Deze browser kan geen tekst voorlezen.</p>') +
     '</section>' +
     '<section class="set-sec"><h2>Weergave</h2>' + ctlToggle('living', 'Levende zee', g) +
-    '<p class="hint">Golven die met je ademhaling meedeinen, af en toe vogels langs de horizon, en licht dat warmer wordt als je spanning zakt. De zee bovenin volgt je spanningscijfer: hoe hoger, hoe ruwer de zee en hoe donkerder de lucht. Na het afronden komt de zon op. Het lichtje glinstert op het water zoals de zon. Tijdens het verwerken blijft het water zelf stil. Gaat vanzelf uit als je apparaat minder beweging vraagt.</p>' +
+    '<p class="hint">Het licht komt bij elke set op uit zee en gaat aan het eind weer onder, en het water rimpelt waar het omkeert. Golven die met je ademhaling meedeinen, af en toe vogels langs de horizon, en licht dat warmer wordt als je spanning zakt. De zee bovenin volgt je spanningscijfer: hoe hoger, hoe ruwer de zee en hoe donkerder de lucht. Na het afronden komt de zon op. Het lichtje glinstert op het water zoals de zon. Tijdens het verwerken blijft het water zelf stil. Gaat vanzelf uit als je apparaat minder beweging vraagt.</p>' +
     ctlToggle('reveal', 'Tekst rustig laten verschijnen', g) + ctlToggle('wake', 'Scherm aan laten tijdens oefeningen', g) + '</section>' +
+    '<section class="set-sec"><h2>Klanken</h2>' + ctlToggle('waves', 'Golven op de maat bij rust en versterken', g) +
+    '<p class="hint">Bij elke tik spoelt er zacht een golf aan aan de kant waar het licht omkeert. Bij verwerken niet: dan blijft het geluid zo eenvoudig mogelijk.</p>' +
+    ctlToggle('uiSound', 'Zachte klank bij een keuze', g) + '</section>' +
     '<section class="set-sec"><h2>Bewaarde gegevens</h2><p class="hint">Alles staat alleen in deze browser, op dit apparaat. Wis je de browsergegevens, dan is het weg.</p>' +
     '<ul class="data-list">' +
     '<li><span>Rustige plek' + (cp && cp.place ? ': ' + esc(cp.place) : ': nog niet gemaakt') + '</span>' + (cp ? '<button type="button" class="link-btn" data-wipe="calmPlace">Wissen</button>' : '') + '</li>' +
@@ -533,6 +540,39 @@ function dumbbell(a, b, max, label) {
     '</div><span class="db-v">' + (a ?? '?') + ' naar ' + (b ?? '?') + '</span></div>';
 }
 
+/* Een klein zeegezicht per sessie: links het begin, rechts het eind. Hoe hoger de spanning, hoe
+   hoger de golven en hoe grauwer de lucht; zakt de spanning, dan wordt de zee glad en komt de zon op. */
+function seaTile(values, max, id) {
+  const vs = (values || []).filter((v) => v != null && !Number.isNaN(+v)).map((v) => clamp(+v, 0, max));
+  if (!vs.length) return '';
+  if (vs.length === 1) vs.push(vs[0]);
+  const W = 320, H = 84, y0 = 54, x0 = 18, x1 = W - 18;
+  const end = vs[vs.length - 1] / max, start = vs[0] / max;
+  const mixc = (a, b, k) => '#' + [0, 2, 4].map((i) => Math.round(parseInt(a.substr(i + 1, 2), 16) * (1 - k) + parseInt(b.substr(i + 1, 2), 16) * k).toString(16).padStart(2, '0')).join('');
+  const sky0 = mixc('#143f4f', '#18262c', end), sky1 = mixc('#e3a876', '#4a5a60', end);
+  const seaTop = mixc('#2c5b63', '#22343a', end);
+  const amp = (x) => {
+    const u = clamp((x - x0) / (x1 - x0), 0, 1) * (vs.length - 1);
+    const i = Math.min(vs.length - 2, Math.floor(u)), k = u - i, e = k * k * (3 - 2 * k);
+    return 0.6 + 17 * Math.pow((vs[i] * (1 - e) + vs[i + 1] * e) / max, 1.15);
+  };
+  let d = 'M0 ' + H + ' L0 ' + y0;
+  for (let x = 0; x <= W; x += 2) { const a = amp(x); d += ' L' + x + ' ' + (y0 - Math.pow(Math.abs(Math.sin(x / (8 + a * 0.35))), 1.6) * a + a * 0.4).toFixed(1); }
+  d += ' L' + W + ' ' + H + ' Z';
+  const sunY = y0 - 6 - (1 - end) * 26, sunA = (0.35 + 0.65 * (1 - end)).toFixed(2);
+  const lbl = 'Spanning van ' + vs[0] + ' naar ' + vs[vs.length - 1] + (vs.length > 2 ? ', gemeten ' + vs.length + ' keer' : '');
+  const gid = 'st' + String(id || Math.random()).replace(/[^a-z0-9]/gi, '').slice(-10);
+  return '<svg class="j-sea" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(lbl) + '">' +
+    '<defs><linearGradient id="' + gid + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sky0 + '"/><stop offset="1" stop-color="' + sky1 + '"/></linearGradient>' +
+    '<linearGradient id="' + gid + 'w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + seaTop + '"/><stop offset="1" stop-color="#0b2a33"/></linearGradient>' +
+    '<radialGradient id="' + gid + 'g"><stop offset="0" stop-color="#fff3df"/><stop offset=".35" stop-color="#ffd7a6" stop-opacity=".8"/><stop offset="1" stop-color="#ffd7a6" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="' + W + '" height="' + H + '" fill="url(#' + gid + 's)"/>' +
+    '<circle cx="' + (W - 54) + '" cy="' + sunY.toFixed(1) + '" r="16" fill="url(#' + gid + 'g)" opacity="' + sunA + '"/>' +
+    '<path d="' + d + '" fill="url(#' + gid + 'w)"/>' +
+    '<path d="' + d.replace(/^M0 \d+ L/, 'M').replace(/ L\d+ \d+ Z$/, '') + '" fill="none" stroke="rgba(238,243,238,.55)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+    '<text x="10" y="18" class="j-sea-n">' + vs[0] + '</text><text x="' + (W - 10) + '" y="18" class="j-sea-n" text-anchor="end">' + vs[vs.length - 1] + '</text></svg>';
+}
+
 function renderJournal(root) {
   const all = Journal.all();
   const now = Date.now();
@@ -556,12 +596,12 @@ function renderJournal(root) {
       if (e.reeval != null && e.reeval >= 0) det.push(['Bij terugblik', 'spanning ' + e.reeval]);
       (e.notes || []).forEach((n) => det.push([n.final ? 'Notitie' : 'Na set ' + n.set, n.text]));
       return '<li class="j-item"><div class="j-top"><span>' + esc(when) + '</span><span>' + (e.type === 'flashforward' ? 'Flashforward' : 'Verwerken') + ', ' + esc(statusWord[e.status] || e.status || '') + '</span></div>' +
-        '<h3>' + esc(e.label || 'Voorval') + '</h3>' + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
+        '<h3>' + esc(e.label || 'Voorval') + '</h3>' + seaTile(e.sudHistory && e.sudHistory.length > 1 ? e.sudHistory.concat(e.sudEnd != null && e.sudHistory[e.sudHistory.length - 1] !== e.sudEnd ? [e.sudEnd] : []) : [e.sudStart, e.sudEnd], 10, e.id) + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
         '<details><summary>Details</summary><dl>' + det.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></details>' +
         '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
     }
     return '<li class="j-item rust"><div class="j-top"><span>' + esc(when) + '</span><span>Tot rust komen</span></div><h3>' + esc(e.name || 'Oefening') + '</h3>' +
-      dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
+      seaTile([e.before, e.after], 10, e.id) + dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
       '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
   }).join('');
   root.innerHTML =

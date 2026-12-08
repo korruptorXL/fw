@@ -4,6 +4,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('deiningNative', {
   mac: process.platform === 'darwin',
   wake: (on) => ipcRenderer.send('deining:wake', !!on),
+  // doorschijnend venster (niet als 'Verminder transparantie' aan staat)
+  translucent: !!ipcRenderer.sendSync('deining:translucent'),
+  // snelstart vanuit de menubalk of het Dock: { calm: 'vrij' } of { view: 'journal' }
+  onGo: (cb) => ipcRenderer.on('deining:go', (_e, where) => cb(where && typeof where === 'object' ? { calm: where.calm ? String(where.calm) : undefined, view: where.view ? String(where.view) : undefined } : null)),
   // natuurlijke stemmen: geeft { sampleRate, samples } terug, of null als het niet lukt
   tts: {
     voices: ['pim', 'nathalie'],
