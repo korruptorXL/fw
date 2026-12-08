@@ -142,6 +142,8 @@ cp "Lees mij.txt" out/Deining-darwin-arm64/
 cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.2.0.zip Deining.app "Lees mij.txt"
 ```
 
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo is 1.2.0 gebouwd.
+
 Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
 
 De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/Lees mij.txt`).
