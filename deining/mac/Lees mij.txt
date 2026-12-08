@@ -1,0 +1,50 @@
+Deining voor Mac, versie 1.1.5 (Apple Silicon, macOS 13 of nieuwer)
+
+INSTALLEREN
+1. Pak het zip-bestand uit (dubbelklik).
+2. Sleep Deining naar de map Programma's.
+
+DE EERSTE KEER OPENEN
+Deining is niet ondertekend met een Apple-ontwikkelaarscertificaat. macOS vraagt
+daarom de eerste keer om bevestiging. Dat hoeft maar één keer.
+
+- Zie je dat Apple Deining niet kan controleren, of dat Deining niet kan worden
+  geopend: open Systeeminstellingen > Privacy en beveiliging, scrol naar beneden
+  en klik bij Deining op "Open toch".
+
+- Zie je "Deining is beschadigd en kan niet worden geopend": dat komt door de
+  downloadmarkering die macOS op bestanden van internet zet. Open Terminal en typ:
+
+      xattr -dr com.apple.quarantine /Applications/Deining.app
+
+  Open Deining daarna gewoon via Programma's.
+
+VOORLEZEN MET EEN NATUURLIJKE STEM
+- Deining kan de begeleiding voorlezen. Zet dat aan met het luidsprekertje
+  tijdens een oefening, of via Instellingen > Algemeen > Voorlezen.
+- Kies daar een stem: Pim (man) of Nathalie (vrouw, Vlaams). Deze stemmen
+  draaien op de Mac zelf, zonder internet. De stemmen van je Mac kun je
+  ook nog kiezen.
+- De eerste zin kan een paar seconden op zich laten wachten; daarna gaat
+  het vlot.
+
+ADEMHALING BIJ DE RUSTOEFENINGEN
+- Kies je bij Vrij ontspannen voor ademhalingsbegeleiding, dan hoef je niets
+  te lezen: adem in als de wolken samenkomen, en uit als ze wegwaaien.
+- Een zachte toon geeft elke wissel aan: omhoog om in te ademen, omlaag om
+  uit te ademen. Staat voorlezen aan, dan zegt de stem het de eerste drie
+  keer mee.
+
+DE ZEE BOVENIN
+- Tijdens een oefening volgt de zee bovenin je spanningscijfer. Schuif je
+  naar een hoog cijfer, dan wordt de zee ruwer en de lucht donkerder. Bij
+  een laag cijfer wordt het water glad en warm.
+- Na het afronden komt de zon even op boven rustig water. Na zorgvuldig
+  afsluiten is het nacht en komt de maan op. Tik of klik om meteen verder
+  te gaan.
+
+GOED OM TE WETEN
+- Alles wat je invult blijft op deze Mac. Er wordt niets verstuurd.
+- Gebruik een koptelefoon voor de tonen links en rechts.
+- Deining werkt ook zonder internet.
+- Deining is geen therapie. Lees de uitleg in de app.

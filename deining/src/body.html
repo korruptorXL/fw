@@ -1,0 +1,16 @@
+<div id="app"></div>
+<div id="bls" class="bls" hidden>
+  <canvas id="bls-canvas" aria-hidden="true"></canvas>
+  <div class="bls-top"><p id="bls-instr"></p><p id="bls-meta"></p></div>
+  <div class="bls-count" id="bls-count" hidden></div>
+  <div class="bls-breath" id="bls-breath" hidden></div>
+  <div class="bls-paused" id="bls-paused" hidden>Gepauzeerd</div>
+  <div class="bls-controls">
+    <button type="button" class="bls-btn" id="bls-pause" aria-pressed="false"></button>
+    <button type="button" class="bls-btn stop" id="bls-stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg><span>Stop</span></button>
+  </div>
+  <div class="bls-progress"><i id="bls-bar"></i></div>
+</div>
+<div id="outro" class="outro" tabindex="-1" hidden><canvas id="outro-canvas" aria-hidden="true"></canvas><p class="outro-line" id="outro-line" aria-live="polite"></p><p class="outro-skip" id="outro-skip"></p></div>
+<div id="sheet" class="sheet" hidden><div class="sheet-back"></div><div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
+<noscript><p style="padding:24px">Deining heeft JavaScript nodig.</p></noscript>

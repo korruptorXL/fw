@@ -1,0 +1,158 @@
+# Deining
+
+Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderdelen:
+
+1. **Tot rust komen**: vrij ontspannen (met ademhalingsbegeleiding), vlinderknuffel, rustige plek, vier elementen, krachtbron aantikken, werkdag afsluiten en overprikkeld.
+2. **Een klein voorval verwerken**: zelf-EMDR in de fasen van het standaardprotocol (check, voorbereiding, doelwit, verwerken, versterken, lichaamsscan, toekomstbeeld, afsluiting, terugblik), met een flashforward-variant voor iets waar je tegen opziet. Tussen de sets praat de begeleider met je.
+
+Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
+
+Huidige versie: **1.1.5**.
+
+## Wat staat waar
+
+| Pad | Inhoud |
+| --- | --- |
+| `build.py` | bouwt `dist/index.html` (artifact), `dist/test.html` (voor de tests) en `mac/web/index.html` (Mac-app) |
+| `src/head.html`, `src/body.html` | titel, fonts, vaste opmaak (setscherm, paneel, afsluitmoment) |
+| `src/style.css` | alle opmaak |
+| `src/brand/` | Incentiv-logo's (het donkere logo gaat als data-URL in de build) |
+| `src/js/00-util.js` | hulpfuncties, opslag, iconen |
+| `src/js/10-settings.js` | profielen *rust* en *verwerken*, presets, opties |
+| `src/js/20-audio.js` | Web Audio: klanken, glijdende toon, zee/regen/ruis, ademtonen, afsluittoon |
+| `src/js/30-render.js` | canvas: zee, licht, lichtbalk, twee lichten, paden, levend licht |
+| `src/js/32-band.js` | de zee bovenin de sessie, die meebeweegt met de spanning |
+| `src/js/35-bls.js` | een set afspelen, beeld en geluid op één klok |
+| `src/js/38-outro.js` | afsluitmoment: zonsopgang na Afronden, nacht na zorgvuldig afsluiten |
+| `src/js/40-content.js` | teksten, lijsten, vragen, voorbeelden, crisisnummers |
+| `src/js/50-guide.js` | de begeleider: vragen, schalen, keuzes, voorlezen, zachte overgangen |
+| `src/js/60-calm.js` | onderdeel 1: tot rust komen |
+| `src/js/70-protocol.js` | onderdeel 2: EMDR en flashforward (verwerken snel, versterken langzaam) |
+| `src/js/80-screens.js` | beginscherm, instellingen, logboek, hulp, uitleg, sessiescherm |
+| `src/js/90-app.js` | opstarten |
+| `mac/` | Electron-app: `main.js`, `preload.js`, `stem.js` (spraakproces met sherpa-onnx), `package.json`, `package-lock.json` |
+| `mac/build/` | app-icoon: bron `icon.svg`, `icon-1024.png`, `icon-256.png`, `AppIcon.icns`, `make_icns.py` |
+| `mac/web/fonts/` | Figtree en Newsreader (woff2, OFL) voor offline gebruik |
+| `mac/voices/` | licenties en modelkaarten van de stemmen; de modellen zelf staan hier niet in (zie onder) |
+| `mac/Lees mij.txt` | de leesmij die in de zip naast de app zit |
+| `test/` | tests en scripts voor voorbeeldfilmpjes (zie onder) |
+
+## Bouwen
+
+```
+python3 build.py
+```
+
+Dat maakt `dist/index.html` (inhoud voor de artifact), `dist/test.html` (los te openen, voor de tests) en `mac/web/index.html` (de Mac-app, met lokale fonts).
+
+## Testen
+
+Nodig: Node, Playwright met Chromium (`npm i -D playwright && npx playwright install chromium`), voor de Electron-tests ook Xvfb, en voor de filmpjes ffmpeg.
+
+```
+node test/flow.js          # de hele app door, met screenshots in test/shots
+node test/examples.js      # voorbeelden, knoppen in de sessie, paneel
+node test/bugs.js          # losse routes met PASS/FAIL
+node test/sea.js           # levende zee
+node test/band.js          # zee bovenin volgt de spanning
+node test/outro.js         # afsluitmoment
+node test/tempo.js         # verwerken snel, versterken langzaam
+node test/sparkle.js       # levend licht
+node test/breath-audio.js  # ademtonen en stem
+node test/brand.js         # logo's
+xvfb-run -a node test/electron.js   # Electron-app (na npm ci in mac/)
+xvfb-run -a node test/voices.js     # natuurlijke stemmen (na het ophalen van de stemmen, zie onder)
+```
+
+- `test/voices-packaged.js <pad-naar-app-binary>` test een verpakte Linux-build met dezelfde opbouw als de Mac-app (stemmen uit `app.asar` en `Resources/voices`).
+- `test/icon.js` rendert `mac/build/icon.svg` naar `icon-1024.png`; daarna maakt `python3 mac/build/make_icns.py` (Pillow) `AppIcon.icns` en `icon-256.png`.
+- `test/clips.js`, `test/breath-clip.js` en `test/sparkle-clip.js` maken korte voorbeeldfilmpjes (mp4) in `test/shots`.
+
+## Wat er niet in deze map staat
+
+Grote of gegenereerde bestanden staan niet in git (zie `.gitignore`).
+
+**1. Node-modules.** In `mac/`:
+
+```
+npm ci
+```
+
+Dat installeert Electron 44.11.6, @electron/packager 20.x en sherpa-onnx-node 1.13.8 (met het native pakket voor de computer waarop je het draait).
+
+**2. sherpa-onnx voor de Mac (darwin-arm64), als je op Linux bouwt.** Op een Mac met Apple Silicon doet `npm ci` dit al. Op Linux, in `mac/`:
+
+```
+npm pack sherpa-onnx-darwin-arm64@1.13.8
+tar xzf sherpa-onnx-darwin-arm64-1.13.8.tgz
+mv package node_modules/sherpa-onnx-darwin-arm64
+```
+
+**3. De stemmen Pim en Nathalie.** Van de releases van sherpa-onnx (Piper-stemmen, datasets CC0):
+
+- Pim: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_NL-pim-medium.tar.bz2
+- Nathalie: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-nl_BE-nathalie-medium.tar.bz2
+
+Pak ze uit en zet de bestanden zo neer:
+
+| Uit het archief | Naar |
+| --- | --- |
+| `vits-piper-nl_NL-pim-medium/nl_NL-pim-medium.onnx` | `mac/voices/pim/model.onnx` |
+| `vits-piper-nl_NL-pim-medium/tokens.txt` | `mac/voices/pim/tokens.txt` |
+| `vits-piper-nl_BE-nathalie-medium/nl_BE-nathalie-medium.onnx` | `mac/voices/nathalie/model.onnx` |
+| `vits-piper-nl_BE-nathalie-medium/tokens.txt` | `mac/voices/nathalie/tokens.txt` |
+| `vits-piper-nl_NL-pim-medium/espeak-ng-data/` | `mac/voices/espeak-ng-data/` |
+
+Haal in `mac/voices/espeak-ng-data/` alle `*_dict`-bestanden weg behalve `nl_dict` en `en_dict`. De rest van die map blijft staan.
+
+Controle (sha256 van de bestanden in versie 1.1.5):
+
+```
+369448594e2e3ace75688aaa551a79ef6e09f5d0f0946d6b115cc6b8daf7a95d  mac/voices/pim/model.onnx
+e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim/tokens.txt
+6fe81f0e69c94a90c7a7a7a9a0d17ee3d81709ff3cc268f7280502c153f92b2b  mac/voices/nathalie/model.onnx
+87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9  mac/voices/nathalie/tokens.txt
+```
+
+**4. Gegenereerd.** `dist/`, `mac/web/index.html`, `mac/out/` en de zips maak je met de stappen hierboven en hieronder.
+
+De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
+
+## Mac-app bouwen (zoals versie 1.1.5)
+
+De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
+
+```
+python3 build.py
+S=/tmp/deining_stage
+mkdir -p $S/node_modules
+cp mac/main.js mac/preload.js mac/stem.js $S/
+cp -r mac/web $S/web
+cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm64 $S/node_modules/
+python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
+cd mac
+npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.1.5 --build-version=11 \
+  --app-category-type=public.app-category.healthcare-fitness \
+  --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
+  --extra-resource=$PWD/voices --overwrite --out=$PWD/out
+cp "Lees mij.txt" out/Deining-darwin-arm64/
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.1.5.zip Deining.app "Lees mij.txt"
+```
+
+Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
+
+De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/Lees mij.txt`).
+
+## Versies
+
+- **1.1.5**: het versterken van de helpende gedachte en het toekomstbeeld gaat met langzame, korte sets (ongeveer half zo snel, hooguit 10 keer heen en weer); iets wat dwarszit en spanning in het toekomstbeeld worden snel verwerkt.
+- **1.1.4**: de zee bovenin volgt het spanningscijfer; afsluitmoment na Afronden (zonsopgang) en na zorgvuldig afsluiten (nacht); zachte overgangen tussen de vragen.
+- **1.1.3**: wolken bovenin zonder haperingen.
+- **1.1.2**: ademhalingsbegeleiding met wolken en tonen.
+- **1.1.1**: levend licht en glinstering.
+- **1.1**: natuurlijke stemmen Pim en Nathalie in de Mac-app.
+
+## Licenties
+
+De app zelf is niet openbaar (`UNLICENSED`). `stem.js` gebruikt sherpa-onnx (Apache-2.0), espeak-ng (GPL-3.0-or-later) en ONNX Runtime (MIT); zie `mac/voices/LICENSES/`. De fonts vallen onder de SIL Open Font License (zie `mac/web/fonts/`).

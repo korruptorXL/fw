@@ -1,0 +1,657 @@
+/* ---------- Schermen ---------- */
+
+const Journal = {
+  all() { const a = Store.get('journal', []); return Array.isArray(a) ? a : []; },
+  save(a) { Store.set('journal', a.slice(0, 400)); },
+  add(e) { const a = this.all(); a.unshift(e); this.save(a); },
+  update(id, patch) {
+    const a = this.all();
+    const i = a.findIndex((x) => x.id === id);
+    if (i >= 0) { a[i] = Object.assign({}, a[i], patch); this.save(a); }
+  },
+  remove(id) { this.save(this.all().filter((x) => x.id !== id)); },
+  clear() { this.save([]); },
+  lastEmdr() { return this.all().find((e) => e.kind === 'emdr' && e.label) || null; }
+};
+
+const App = {
+  view: null,
+  preview: null,
+  go(name, params = {}) {
+    if (this.preview) { this.preview.stop(); this.preview = null; }
+    Speech.stop();
+    const root = $('#app');
+    this.view = name;
+    if (name === 'disclaimer') renderDisclaimer(root, params);
+    else if (name === 'calm') renderCalmMenu(root);
+    else if (name === 'settings') renderSettings(root, params);
+    else if (name === 'journal') renderJournal(root);
+    else if (name === 'help') renderHelp(root);
+    else if (name === 'examples') renderExamples(root);
+    else { this.view = 'home'; renderHome(root); }
+    window.scrollTo(0, 0);
+  }
+};
+
+const Session = (() => {
+  let kind = null, ph = { name: '', idx: null }, isOpen = false;
+  /* lit: licht vanuit het verloop (warm, nacht); tens: laatst gegeven spanning, en wat de zee nu laat zien */
+  let lit = { w: 0, n: 0 }, tens = { v: null, shown: null }, band = null, quickT = 0;
+  function open({ kind: k }) {
+    kind = k;
+    isOpen = true;
+    if (App.preview) { App.preview.stop(); App.preview = null; }
+    App.view = 'session';
+    const root = $('#app');
+    root.innerHTML =
+      '<section class="session" data-kind="' + k + '">' +
+      '<div class="s-scene"><div class="s-sky-warm" aria-hidden="true"></div><div class="s-sky-night" aria-hidden="true"></div><div class="s-top">' +
+      '<button type="button" class="icon-btn" id="s-close" aria-label="Sluiten">' + ICON.close + '</button>' +
+      '<div class="s-phase"><span id="s-phase-name"></span><span class="s-dots" id="s-dots"></span></div>' +
+      '<button type="button" class="icon-btn" id="s-voice" aria-pressed="false" aria-label="Voorlezen"></button>' +
+      (k === 'emdr' ? '<button type="button" class="pill" id="s-pause">' + ICON.pause + '<span>Pauze</span></button>' : '') +
+      '</div><div class="s-horizon" aria-hidden="true"><i class="s-sun"><i class="s-orb"></i></i></div><canvas class="s-sea" aria-hidden="true"></canvas></div>' +
+      '<div class="s-body"><div class="g-msg" tabindex="-1" aria-live="polite"></div><div class="g-input"></div></div>' +
+      '<div class="s-actions"></div></section>';
+    Guide.mount({ msg: $('.g-msg', root), input: $('.g-input', root), actions: $('.s-actions', root) });
+    $('#s-close').addEventListener('click', onClose);
+    $('#s-voice').addEventListener('click', toggleVoice);
+    const pb = $('#s-pause');
+    if (pb) pb.addEventListener('click', onPause);
+    syncVoice();
+    WakeLock.on();
+    if (band) band.destroy();
+    band = new SeaBand($('.s-sea', root));
+    tens = { v: null, shown: null };
+    light(k === 'calm' ? 0.35 : 0, 0);
+  }
+  /* Spanning als zeegang: 0 is spiegelglad, 10 is storm. Zonder cijfer: een lichte bries. */
+  const stormOf = (v) => (v == null ? 0.3 : clamp(v / 10, 0, 1));
+  /* De band tekenen uit het licht van het verloop en de spanning. Een laag cijfer maakt het
+     ook warmer; storm dempt de zon en het warme licht. */
+  function paint() {
+    const sc = $('.s-scene');
+    if (!sc) return;
+    const v = tens.shown, storm = stormOf(v);
+    const sk = clamp((storm - 0.3) / 0.7, 0, 1);
+    const calm = v == null ? 0 : 0.5 * Math.pow(1 - clamp(v / 10, 0, 1), 2);
+    const w = clamp(Math.max(lit.w, calm), 0, 1) * (1 - 0.65 * sk), n = lit.n;
+    const warm = $('.s-sky-warm', sc), night = $('.s-sky-night', sc), sun = $('.s-sun', sc), hz = $('.s-horizon', sc);
+    if (warm) warm.style.opacity = w.toFixed(3);
+    if (night) night.style.opacity = n.toFixed(3);
+    sc.classList.toggle('is-night', n > 0.5);
+    if (sun) {
+      sun.style.setProperty('--w', w.toFixed(3));
+      sun.style.transform = 'translate(-50%, calc(-50% - ' + (w * 7).toFixed(1) + 'px)) scale(' + (1 + w * 0.55).toFixed(3) + ')';
+      sun.style.opacity = (1 - 0.72 * sk).toFixed(3);
+    }
+    if (hz) hz.style.opacity = (1 - 0.5 * sk).toFixed(3);
+    sc.dataset.sea = v == null ? '' : String(v);
+    sc.dataset.seaSaved = tens.v == null ? '' : String(tens.v);
+    if (band) band.set({ storm, warm: w, night: n });
+  }
+  /* Licht in de band: w = hoe warm en helder (spanning zakt), n = nacht (rustig afsluiten). */
+  function light(w, n) {
+    lit = { w: clamp(w || 0, 0, 1), n: clamp(n || 0, 0, 1) };
+    paint();
+  }
+  /* Spanning doorgeven aan de zee: tijdens het schuiven als voorproefje, na Verder vast. */
+  function sea(v, preview) {
+    const val = v == null || v === '' || Number.isNaN(+v) ? null : clamp(Math.round(+v), 0, 10);
+    if (preview) { tens.shown = val; quick(); } else { tens.v = val; tens.shown = val; }
+    paint();
+  }
+  /* Terug of overslaan: de zee gaat terug naar het laatst gegeven cijfer. */
+  function seaRevert() {
+    if (tens.shown === tens.v) return;
+    tens.shown = tens.v;
+    quick();
+    paint();
+  }
+  /* Tijdens het schuiven volgt het licht sneller dan bij de rustige overgangen van het verloop. */
+  function quick() {
+    const sc = $('.s-scene');
+    if (!sc) return;
+    sc.classList.add('s-follow');
+    clearTimeout(quickT);
+    quickT = setTimeout(() => { const s2 = $('.s-scene'); if (s2) s2.classList.remove('s-follow'); }, 1800);
+  }
+  function phaseFn(name, idx) {
+    ph = { name: name || '', idx: idx == null ? null : idx };
+    const n = $('#s-phase-name');
+    if (n) n.textContent = ph.name;
+    const d = $('#s-dots');
+    if (!d) return;
+    if (kind !== 'emdr' || ph.idx == null) { d.innerHTML = ''; d.removeAttribute('aria-label'); return; }
+    d.innerHTML = PH.map((p, i) => '<i class="' + (i < ph.idx ? 'done' : i === ph.idx ? 'now' : '') + '"></i>').join('');
+    d.setAttribute('role', 'img');
+    d.setAttribute('aria-label', 'Stap ' + (ph.idx + 1) + ' van ' + PH.length);
+  }
+  function syncVoice() {
+    const b = $('#s-voice');
+    if (!b) return;
+    const on = !!Settings.g().speech;
+    b.innerHTML = on ? ICON.sound : ICON.mute;
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Voorlezen staat aan' : 'Voorlezen staat uit');
+    b.hidden = !Speech.ok;
+  }
+  function toggleVoice() {
+    const g = Settings.g();
+    g.speech = !g.speech;
+    Settings.save();
+    syncVoice();
+    if (g.speech) {
+      Speech.unlock();
+      const m = $('.g-msg');
+      if (m) Speech.say(m.innerText.split(/\n+/), true);
+    } else Speech.stop();
+  }
+  async function onClose() {
+    if (BLS.isRunning()) return;
+    if (kind === 'emdr') {
+      const v = await Sheet.open({
+        title: 'Wil je stoppen?',
+        text: 'Zorgvuldig afsluiten helpt om de rest te laten rusten. Dat duurt een paar minuten.',
+        options: [{ label: 'Zorgvuldig afsluiten', value: 'careful', kind: 'primary' }, { label: 'Direct stoppen', value: 'exit' }, { label: 'Toch doorgaan', value: null }]
+      });
+      if (v === 'careful') Guide.interrupt('close-careful');
+      else if (v === 'exit') Guide.interrupt('exit');
+    } else {
+      const v = await Sheet.open({ title: 'Oefening stoppen?', options: [{ label: 'Stoppen', value: 'exit', kind: 'primary' }, { label: 'Doorgaan', value: null }] });
+      if (v === 'exit') Guide.interrupt('exit');
+    }
+  }
+  async function onPause() {
+    if (BLS.isRunning()) return;
+    const v = await Sheet.open({
+      title: 'Pauze', text: 'Wat heb je nodig?',
+      options: [
+        { label: 'Even ademen', value: 'breathe' }, { label: 'Naar mijn rustige plek', value: 'calmplace' },
+        { label: 'Hulp en crisisnummers', value: 'help' }, { label: 'Afsluiten voor nu', value: 'careful' },
+        { label: 'Verder', value: null, kind: 'primary' }
+      ]
+    });
+    if (v === 'help') {
+      await Sheet.open({ title: 'Hulp', html: '<div class="g-box crisis">' + CRISIS_HTML + '</div>', options: [{ label: 'Terug', value: null, kind: 'primary' }] });
+      return;
+    }
+    if (v === 'careful') { Guide.interrupt('close-careful'); return; }
+    if (v) Guide.interrupt(v);
+  }
+  function end() {
+    Speech.stop(); Sheet.close(null); WakeLock.off(); kind = null; isOpen = false;
+    if (band) { band.destroy(); band = null; }
+    clearTimeout(quickT);
+  }
+  return {
+    open, phase: phaseFn, getPhase: () => Object.assign({}, ph), end, isOpen: () => isOpen, light, sea, seaRevert,
+    seaState: () => ({ v: tens.v, shown: tens.shown, band: band ? band.state() : null })
+  };
+})();
+
+/* ---------- Beginscherm ---------- */
+const HOME_PROFILE = Object.assign({}, PROFILE_DEFAULTS.calm, { bpm: 24, size: 24, glow: 85, shape: 'glow', color: '#ffd7a6', width: 64, trail: false, edgePause: 500, bg: 'sea', mode: 'ball', path: 'horizontal', offsetY: 0 });
+
+function renderHome(root) {
+  const last = Journal.lastEmdr();
+  const lastLine = last
+    ? '<span class="m-last">Vorige keer: ' + esc(last.label) + (last.sudStart != null ? ', spanning ' + last.sudStart + ' naar ' + (last.sudEnd ?? '?') : '') + '</span>'
+    : '';
+  root.innerHTML =
+    '<section class="home">' +
+    '<header class="home-scene"><canvas id="home-canvas" aria-hidden="true"></canvas>' +
+    '<div class="home-head"><div class="brand"><h1>Deining</h1><p>Rust en verwerking met bilaterale stimulatie</p>' + poweredBy('in-sky') + '</div>' +
+    '<nav class="home-tools" aria-label="Menu">' +
+    '<button type="button" class="tool" data-go="journal" aria-label="Logboek">' + ICON.book + '<span>Logboek</span></button>' +
+    '<button type="button" class="tool" data-go="settings" aria-label="Instellingen">' + ICON.sliders + '<span>Instellingen</span></button>' +
+    '<button type="button" class="tool" data-go="help" aria-label="Hulp">' + ICON.buoy + '<span>Hulp</span></button>' +
+    '</nav></div></header>' +
+    '<div class="wrap modules">' +
+    '<button type="button" class="module" data-go="calm"><span class="m-ico">' + ICON.wave + '</span><h2>Tot rust komen</h2>' +
+    '<p>Bij overprikkeling of na een drukke werkdag. Bewegend licht, tonen links en rechts, de vlinderknuffel en meer.</p>' +
+    '<span class="m-meta">7 oefeningen, 2 tot 15 minuten</span><span class="m-go">' + ICON.chevron + '</span></button>' +
+    '<button type="button" class="module emdr" data-start="emdr"><span class="m-ico">' + ICON.lights + '</span><h2>Een klein voorval verwerken</h2>' +
+    '<p>Zelf-EMDR voor iets kleins, zoals een vervelend gesprek met een patiënt of collega. Ook voor iets waar je tegen opziet, met flashforward.</p>' +
+    '<span class="m-meta">Stap voor stap, 20 tot 45 minuten</span>' + lastLine + '<span class="m-go">' + ICON.chevron + '</span></button>' +
+    '</div>' +
+    '<p class="wrap modules-note">Twijfel je of iets klein genoeg is om zelf te verwerken? <button type="button" class="link-btn" data-go="examples">Bekijk voorbeelden</button></p>' +
+    '<div class="wrap quick"><h3>Meteen beginnen</h3><div class="quick-row">' +
+    '<button type="button" class="qbtn" data-calm="vlinder">Vlinderknuffel<span>3 minuten tikken</span></button>' +
+    '<button type="button" class="qbtn" data-calm="prikkels">Overprikkeld<span>ogen dicht, tonen</span></button>' +
+    '<button type="button" class="qbtn" data-calm="werkdag">Werkdag afsluiten<span>6 minuten</span></button>' +
+    '</div></div>' +
+    '<footer class="wrap foot"><p>Deining is geen therapie, en niet bedoeld voor trauma, jeugdtrauma of suïcidale gedachten. <button type="button" class="link-btn" data-go="disclaimer">Lees waarom</button></p>' +
+    '<p>Denk je aan zelfmoord? Bel 113 of gratis 0800-0113. In België: 1813.</p></footer>' +
+    '</section>';
+  const pal = paletteNow();
+  const prof = Object.assign({}, HOME_PROFILE, { color: PALETTES[pal].orb, glow: pal === 'night' ? 60 : HOME_PROFILE.glow });
+  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.68, living: livingOn(), birds: livingOn(), palette: pal });
+}
+
+/* ---------- Tot rust komen: overzicht ---------- */
+function renderCalmMenu(root) {
+  const cp = Store.get('calmPlace', null);
+  root.innerHTML =
+    '<section class="page calm-menu">' +
+    '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button>' +
+    '<h1>Tot rust komen</h1><p>Kies wat nu past. Alle oefeningen werken met langzame, rustige stimulatie. Je kunt licht, tonen en tempo aanpassen bij <button type="button" class="link-btn" data-go="settings" data-tab="calm">Instellingen</button>.</p></header>' +
+    '<div class="wrap ex-grid">' +
+    CALM.map((e) => '<button type="button" class="ex" data-calm="' + e.id + '"><span class="ex-ico">' + EX_ICON[e.id] + '</span><span class="ex-t">' + esc(e.name) + '</span><span class="ex-d">' + esc(e.desc) + '</span><span class="ex-m">' + esc(e.mins) + '</span></button>').join('') +
+    '</div>' +
+    (cp && cp.place ? '<p class="wrap calm-note">Je rustige plek: ' + esc(cp.place) + (cp.word ? ', met het woord ' + esc(cp.word) : '') + '.</p>' : '') +
+    '</section>';
+}
+
+/* ---------- Instellingen ---------- */
+function ctlSeg(key, label, opts, p) {
+  return '<div class="ctl" data-for="' + key + '"><span class="ctl-label">' + esc(label) + '</span><div class="seg" role="group" aria-label="' + esc(label) + '">' +
+    opts.map(([v, l]) => '<button type="button" data-key="' + key + '" data-val="' + esc(String(v)) + '" aria-pressed="' + (String(p[key]) === String(v)) + '">' + esc(l) + '</button>').join('') + '</div></div>';
+}
+function ctlRange(key, label, min, max, step, p, fmt) {
+  return '<div class="ctl" data-for="' + key + '"><label class="ctl-label" for="set-' + key + '"><span>' + esc(label) + '</span><b id="out-' + key + '">' + esc(fmt(p[key])) + '</b></label>' +
+    '<input type="range" id="set-' + key + '" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + p[key] + '"></div>';
+}
+function ctlToggle(key, label, p) {
+  return '<div class="ctl row" data-for="' + key + '"><span class="ctl-label" id="lbl-' + key + '">' + esc(label) + '</span><button type="button" class="switch" role="switch" data-switch="' + key + '" aria-checked="' + !!p[key] + '" aria-labelledby="lbl-' + key + '"><i></i></button></div>';
+}
+function ctlColor(p) {
+  return '<div class="ctl" data-for="color"><span class="ctl-label">Kleur</span><div class="swatches">' +
+    COLORS.map((c) => '<button type="button" class="sw" data-key="color" data-val="' + c + '" style="--c:' + c + '" aria-pressed="' + (p.color === c) + '" aria-label="Kleur ' + (COLOR_NAMES[c] || c) + '"></button>').join('') +
+    '<label class="sw-custom" title="Eigen kleur"><input type="color" id="set-color" data-key="color" value="' + esc(p.color) + '" aria-label="Eigen kleur"></label></div></div>';
+}
+const FMT = {
+  size: (v) => v + ' px', glow: (v) => v + '%', width: (v) => v + '%',
+  offsetY: (v) => (+v === 0 ? 'midden' : v < 0 ? 'hoger' : 'lager'),
+  edgePause: (v) => (+v === 0 ? 'geen' : v + ' ms'), brightness: (v) => v + '%',
+  pitch: (v) => v + ' Hz', length: (v) => v + ' ms', volume: (v) => v + '%', stereo: (v) => v + '%',
+  ambientVolume: (v) => v + '%', hapticMs: (v) => v + ' ms'
+};
+
+function renderSettings(root, params) {
+  const tab = params.tab || 'process';
+  root.innerHTML =
+    '<section class="page settings">' +
+    '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button><h1>Instellingen</h1>' +
+    '<p>Stel licht, geluid en tempo in voor elk van de twee onderdelen. Alles wordt alleen op dit apparaat bewaard.</p></header>' +
+    '<div class="wrap"><div class="set-tabs" role="tablist" aria-label="Onderdelen">' +
+    [['calm', 'Tot rust komen'], ['process', 'Verwerken'], ['general', 'Algemeen']].map(([id, l]) =>
+      '<button type="button" role="tab" id="tab-' + id + '" data-tab-sel="' + id + '" aria-controls="set-body" aria-selected="' + (tab === id) + '">' + l + '</button>').join('') +
+    '</div></div><div class="wrap set-body" id="set-body" role="tabpanel"></div></section>';
+  $$('[data-tab-sel]', root).forEach((b) => b.addEventListener('click', () => {
+    if (App.preview) { App.preview.stop(); App.preview = null; }
+    $$('[data-tab-sel]', root).forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    showTab(b.dataset.tabSel);
+  }));
+  showTab(tab);
+}
+
+function showTab(tab) {
+  const body = $('#set-body');
+  if (tab === 'general') renderGeneral(body); else renderProfile(body, tab);
+}
+
+function renderProfile(body, name) {
+  const p = Settings.p(name);
+  const presets = PRESETS[name];
+  body.innerHTML =
+    '<div class="set-grid">' +
+    '<div class="set-preview"><div class="pv"><canvas id="pv-canvas" aria-label="Voorbeeld van de stimulatie" role="img"></canvas></div>' +
+    '<div class="pv-bar"><span id="pv-info"></span><button type="button" class="btn primary sm" id="pv-try">Probeer een set</button></div></div>' +
+    '<div class="set-controls">' +
+    '<section class="set-sec"><h2>Voorinstellingen</h2><div class="presets">' +
+    presets.map((x, i) => '<button type="button" class="preset" data-preset="' + i + '"><b>' + esc(x.name) + '</b><span>' + esc(x.desc) + '</span></button>').join('') + '</div></section>' +
+    '<section class="set-sec"><h2>Beeld</h2>' +
+    ctlSeg('mode', 'Weergave', OPT.mode, p) + ctlSeg('shape', 'Vorm', OPT.shape, p) + ctlColor(p) +
+    ctlRange('size', 'Grootte', 16, 120, 2, p, FMT.size) + ctlRange('glow', 'Gloed', 0, 100, 5, p, FMT.glow) +
+    ctlSeg('path', 'Pad', OPT.path, p) + ctlSeg('motion', 'Beweging', OPT.motion, p) +
+    ctlRange('width', 'Breedte van de beweging', 40, 100, 2, p, FMT.width) + ctlRange('offsetY', 'Hoogte op het scherm', -60, 60, 5, p, FMT.offsetY) +
+    ctlRange('edgePause', 'Even stil aan de zijkant', 0, 400, 20, p, FMT.edgePause) + ctlToggle('trail', 'Spoor achter het licht', p) +
+    ctlSeg('bg', 'Achtergrond', OPT.bg, p) + ctlRange('brightness', 'Helderheid van de lichtjes', 30, 100, 5, p, FMT.brightness) +
+    '</section>' +
+    '<section class="set-sec"><h2>Geluid</h2>' + ctlToggle('soundOn', 'Geluid aan', p) + ctlSeg('sound', 'Klank', OPT.sound, p) +
+    ctlRange('pitch', 'Toonhoogte', 60, 1200, 10, p, FMT.pitch) + ctlRange('length', 'Lengte van de toon', 30, 400, 10, p, FMT.length) +
+    ctlRange('volume', 'Volume', 0, 100, 5, p, FMT.volume) + ctlRange('stereo', 'Links en rechts uit elkaar', 30, 100, 5, p, FMT.stereo) +
+    '<div class="ctl"><button type="button" class="btn ghost sm" id="test-lr">Test links en rechts</button><p class="hint">Met een koptelefoon hoor je de tonen echt links en rechts.</p></div>' +
+    ctlSeg('ambient', 'Achtergrondgeluid', OPT.ambient, p) + ctlRange('ambientVolume', 'Volume achtergrond', 0, 100, 5, p, FMT.ambientVolume) +
+    '</section>' +
+    '<section class="set-sec"><h2>Tempo en set</h2>' +
+    ctlRange('bpm', 'Tempo', 20, 240, 2, p, (v) => v + ' per minuut, ' + bpmZone(+v)) +
+    '<p class="hint">Hoe vaak per minuut het licht een kant raakt. Rustig (tot 75) is fijn om te ontspannen, standaard (75 tot 135) voor verwerken.</p>' +
+    ctlRange('cycles', 'Setlengte', 4, 80, 1, p, (v) => v + ' keer heen en weer, ' + setSeconds(p, +v) + ' s') +
+    (name === 'process' ? '<p class="hint">Bij het versterken van de helpende gedachte en het toekomstbeeld gaat het licht vanzelf ongeveer half zo snel, met hooguit ' + INSTALL_CYCLES + ' keer heen en weer. Zo blijft de gedachte helder.</p>' : '') +
+    ctlSeg('countdown', 'Aftellen voor een set', OPT.countdown, p) + ctlToggle('fade', 'Zacht beginnen en eindigen', p) +
+    '</section>' +
+    (window.deiningNative ? '' : '<section class="set-sec"><h2>Trillen</h2>' + ctlToggle('haptic', 'Trillen bij elke tik', p) +
+    (Haptics.supported ? '' : '<p class="hint">Deze browser kan niet trillen. Op Android werkt het meestal wel.</p>') +
+    ctlRange('hapticMs', 'Sterkte', 10, 80, 5, p, FMT.hapticMs) + '</section>') +
+    '<div class="set-foot"><button type="button" class="btn ghost" id="reset-profile">Dit onderdeel terugzetten</button></div>' +
+    '</div></div>';
+
+  const pv = startPreview($('#pv-canvas'), p, { horizon: 0.5, living: name === 'calm' && livingOn(), sparkle: livingOn() });
+  App.preview = pv;
+  const info = () => {
+    $('#pv-info').textContent = p.bpm + ' per minuut, ' + p.cycles + ' keer heen en weer';
+    const m = p.mode;
+    const show = (k, on) => { const el = $('.ctl[data-for="' + k + '"]', body); if (el) el.hidden = !on; };
+    show('shape', m === 'ball'); show('size', m !== 'lightbar' && m !== 'none'); show('glow', m === 'ball');
+    show('path', m === 'ball'); show('trail', m === 'ball'); show('edgePause', m !== 'none');
+    show('brightness', m === 'lightbar' || m === 'twolights'); show('offsetY', m !== 'none'); show('width', m !== 'none');
+    show('color', true); show('pitch', p.sound !== 'click' && p.sound !== 'puff'); show('length', p.sound !== 'sweep' && p.sound !== 'click');
+    show('ambientVolume', p.ambient !== 'none'); show('hapticMs', !!p.haptic);
+  };
+  const apply = () => { Settings.save(); pv.update(p); info(); };
+  info();
+
+  body.onchange = null;
+  body.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b || !body.contains(b)) return;
+    if (b.dataset.key && b.dataset.val != null) {
+      const key = b.dataset.key;
+      const raw = b.dataset.val;
+      p[key] = typeof PROFILE_DEFAULTS[name][key] === 'number' ? +raw : raw;
+      $$('[data-key="' + key + '"][data-val]', body).forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.val === raw)));
+      if (key === 'color') { const c = $('#set-color', body); if (c) c.value = raw; }
+      apply();
+      return;
+    }
+    if (b.dataset.switch) {
+      const key = b.dataset.switch;
+      p[key] = !p[key];
+      b.setAttribute('aria-checked', String(!!p[key]));
+      apply();
+      return;
+    }
+    if (b.dataset.preset != null) {
+      Object.assign(p, presets[+b.dataset.preset].set);
+      Settings.save();
+      pv.stop();
+      renderProfile(body, name);
+      return;
+    }
+    if (b.id === 'pv-try') { BLS.run({ profile: p, cycles: Math.min(p.cycles, 8), countdown: 0, meta: 'Proefset', instruction: followText(p) }); return; }
+    if (b.id === 'test-lr') { Sound.testLR(p); return; }
+    if (b.id === 'reset-profile') {
+      Sheet.open({ title: 'Terugzetten?', text: 'De instellingen van dit onderdeel gaan terug naar de standaard.', options: [{ label: 'Terugzetten', value: 'yes', kind: 'primary' }, { label: 'Annuleren', value: null }] })
+        .then((v) => { if (v === 'yes') { Settings.resetProfile(name); pv.stop(); renderProfile(body, name); } });
+    }
+  };
+  body.oninput = (e) => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.key) return;
+    const key = t.dataset.key;
+    if (t.type === 'color') {
+      p.color = t.value;
+      $$('[data-key="color"][data-val]', body).forEach((x) => x.setAttribute('aria-pressed', 'false'));
+    } else {
+      p[key] = +t.value;
+      const out = $('#out-' + key, body);
+      if (out) {
+        const f = key === 'bpm' ? (v) => v + ' per minuut, ' + bpmZone(+v) : key === 'cycles' ? (v) => v + ' keer heen en weer, ' + setSeconds(p, +v) + ' s' : FMT[key];
+        out.textContent = f ? f(p[key]) : String(p[key]);
+      }
+      if (key === 'bpm') { const oc = $('#out-cycles', body); if (oc) oc.textContent = p.cycles + ' keer heen en weer, ' + setSeconds(p) + ' s'; }
+    }
+    apply();
+  };
+}
+
+/* Keuzelijst voor de stem: eerst de natuurlijke stemmen (Mac-app), dan de stemmen van het systeem. */
+function voiceOptions(voices) {
+  const cur = Speech.currentId();
+  const opt = (value, label) => '<option value="' + esc(value) + '"' + (value === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
+  const nat = Speech.natural.map((v) => opt(v.id, v.name + ' (' + v.desc + ')')).join('');
+  const sys = voices.map((v) => opt(v.voiceURI, v.name + ' (' + v.lang + ')')).join('');
+  if (nat) return '<optgroup label="Natuurlijke stemmen">' + nat + '</optgroup>' + (sys ? '<optgroup label="Stemmen van je Mac">' + sys + '</optgroup>' : '');
+  return sys || '<option value="">Standaardstem</option>';
+}
+
+function renderGeneral(body) {
+  const g = Settings.g();
+  const voices = Speech.voices();
+  const cp = Store.get('calmPlace', null);
+  const res = Store.get('resources', []);
+  const nJ = Journal.all().length;
+  body.innerHTML =
+    '<div class="gen">' +
+    '<section class="set-sec"><h2>Voorlezen</h2>' +
+    (Speech.ok
+      ? ctlToggle('speech', 'Laat de begeleider de tekst voorlezen', g) +
+        '<div class="ctl"><label class="ctl-label" for="gen-voice"><span>Stem</span></label><select id="gen-voice">' + voiceOptions(voices) + '</select>' +
+        (Speech.natural.length
+          ? '<p class="hint">Pim en Nathalie zijn natuurlijke stemmen die op deze Mac zelf draaien, zonder internet. De stemmen van je Mac kun je ook kiezen.</p>'
+          : voices.length ? '' : '<p class="hint">Deze browser heeft geen Nederlandse stem gemeld. Voorlezen gebruikt dan de standaardstem.</p>') + '</div>' +
+        ctlRange('rate', 'Spreektempo', 0.7, 1.3, 0.05, g, (v) => Math.round(v * 100) + '%') +
+        '<div class="ctl"><button type="button" class="btn ghost sm" id="gen-try-voice">Probeer de stem</button></div>'
+      : '<p class="hint">Deze browser kan geen tekst voorlezen.</p>') +
+    '</section>' +
+    '<section class="set-sec"><h2>Weergave</h2>' + ctlToggle('living', 'Levende zee', g) +
+    '<p class="hint">Golven die met je ademhaling meedeinen, af en toe vogels langs de horizon, en licht dat warmer wordt als je spanning zakt. De zee bovenin volgt je spanningscijfer: hoe hoger, hoe ruwer de zee en hoe donkerder de lucht. Na het afronden komt de zon op. Het lichtje glinstert op het water zoals de zon. Tijdens het verwerken blijft het water zelf stil. Gaat vanzelf uit als je apparaat minder beweging vraagt.</p>' +
+    ctlToggle('reveal', 'Tekst rustig laten verschijnen', g) + ctlToggle('wake', 'Scherm aan laten tijdens oefeningen', g) + '</section>' +
+    '<section class="set-sec"><h2>Bewaarde gegevens</h2><p class="hint">Alles staat alleen in deze browser, op dit apparaat. Wis je de browsergegevens, dan is het weg.</p>' +
+    '<ul class="data-list">' +
+    '<li><span>Rustige plek' + (cp && cp.place ? ': ' + esc(cp.place) : ': nog niet gemaakt') + '</span>' + (cp ? '<button type="button" class="link-btn" data-wipe="calmPlace">Wissen</button>' : '') + '</li>' +
+    '<li><span>Krachtbronnen: ' + (Array.isArray(res) ? res.length : 0) + '</span>' + (Array.isArray(res) && res.length ? '<button type="button" class="link-btn" data-wipe="resources">Wissen</button>' : '') + '</li>' +
+    '<li><span>Logboek: ' + nJ + (nJ === 1 ? ' item' : ' items') + '</span>' + (nJ ? '<button type="button" class="link-btn" data-wipe="journal">Wissen</button>' : '') + '</li>' +
+    '</ul>' +
+    '<div class="gen-btns"><button type="button" class="btn ghost" id="gen-reset">Alle instellingen terugzetten</button><button type="button" class="btn ghost" id="gen-intro">Uitleg en test opnieuw tonen</button></div>' +
+    '</section></div>';
+
+  Speech.onVoices(() => { if (body.isConnected && $('#gen-voice', body) && Speech.voices().length !== voices.length) renderGeneral(body); });
+  body.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b || !body.contains(b)) return;
+    if (b.dataset.switch) {
+      const key = b.dataset.switch;
+      g[key] = !g[key];
+      b.setAttribute('aria-checked', String(!!g[key]));
+      Settings.save();
+      if (key === 'speech' && g.speech) Speech.unlock();
+      if (key === 'living') document.documentElement.classList.toggle('still', !livingOn());
+      return;
+    }
+    if (b.id === 'gen-try-voice') { Speech.unlock(); Speech.say(['Hallo. Zo klink ik. Neem rustig de tijd.'], true); return; }
+    if (b.dataset.wipe) {
+      const what = { calmPlace: 'je rustige plek', resources: 'je krachtbronnen', journal: 'je hele logboek' }[b.dataset.wipe];
+      const v = await Sheet.open({ title: 'Wissen?', text: 'Weet je zeker dat je ' + what + ' wilt wissen? Dit kan niet ongedaan worden.', options: [{ label: 'Wissen', value: 'yes', kind: 'danger' }, { label: 'Annuleren', value: null }] });
+      if (v === 'yes') { if (b.dataset.wipe === 'journal') Journal.clear(); else Store.remove(b.dataset.wipe); renderGeneral(body); }
+      return;
+    }
+    if (b.id === 'gen-reset') {
+      const v = await Sheet.open({ title: 'Alles terugzetten?', text: 'Alle instellingen voor licht, geluid, tempo en voorlezen gaan terug naar de standaard. Je logboek blijft staan.', options: [{ label: 'Terugzetten', value: 'yes', kind: 'primary' }, { label: 'Annuleren', value: null }] });
+      if (v === 'yes') { Settings.resetAll(); renderGeneral(body); }
+      return;
+    }
+    if (b.id === 'gen-intro') {
+      Store.remove('introSeen'); Store.remove('testDone');
+      b.textContent = 'Gedaan: je ziet de uitleg de volgende keer weer';
+      b.disabled = true;
+    }
+  };
+  body.oninput = (e) => {
+    const t = e.target;
+    if (t.id === 'set-rate') { g.rate = +t.value; $('#out-rate').textContent = Math.round(g.rate * 100) + '%'; Settings.save(); }
+  };
+  body.onchange = (e) => {
+    if (e.target.id === 'gen-voice') { g.voice = e.target.value; Settings.save(); Speech.stop(); Speech.warm(); }
+  };
+}
+
+/* ---------- Logboek ---------- */
+function summaryLine(recent, avg) {
+  const nE = recent.filter((e) => e.kind === 'emdr').length, nR = recent.filter((e) => e.kind === 'rust').length;
+  const parts = [];
+  if (nE) parts.push(nE + ' keer verwerken');
+  if (nR) parts.push(nR + (nR === 1 ? ' rustoefening' : ' rustoefeningen'));
+  let line = 'De afgelopen 30 dagen: ' + parts.join(' en ') + '.';
+  if (avg != null) {
+    const r = Math.round(avg * 10) / 10;
+    const txt = (Number.isInteger(r) ? String(r) : r.toFixed(1).replace('.', ','));
+    line += r > 0 ? ' Gemiddeld zakte je spanning ' + txt + (r === 1 ? ' punt.' : ' punten.') : r < 0 ? ' Gemiddeld steeg je spanning wat. Kijk bij Hulp wanneer het verstandig is om hulp te zoeken.' : ' Gemiddeld bleef je spanning gelijk.';
+  }
+  return line;
+}
+
+function dumbbell(a, b, max, label) {
+  if (a == null && b == null) return '';
+  const pa = a == null ? null : (a / max) * 100;
+  const pb = b == null ? null : (b / max) * 100;
+  const lo = Math.min(pa ?? pb, pb ?? pa), hi = Math.max(pa ?? pb, pb ?? pa);
+  return '<div class="db"><span class="db-l">' + esc(label) + '</span><div class="db-track">' +
+    (pa != null && pb != null ? '<i class="db-line" style="left:' + lo + '%;width:' + (hi - lo) + '%;background:linear-gradient(90deg,' + (a >= b ? 'var(--sea),var(--coral)' : 'var(--coral),var(--sea)') + ')"></i>' : '') +
+    (pa != null ? '<i class="db-a" style="left:' + pa + '%"></i>' : '') + (pb != null ? '<i class="db-b" style="left:' + pb + '%"></i>' : '') +
+    '</div><span class="db-v">' + (a ?? '?') + ' naar ' + (b ?? '?') + '</span></div>';
+}
+
+function renderJournal(root) {
+  const all = Journal.all();
+  const now = Date.now();
+  const recent = all.filter((e) => now - (e.startedAt || 0) < 30 * 86400000);
+  const em = recent.filter((e) => e.kind === 'emdr' && e.sudStart != null && e.sudEnd != null);
+  const rs = recent.filter((e) => e.kind === 'rust' && e.before != null && e.after != null);
+  const drops = em.map((e) => e.sudStart - e.sudEnd).concat(rs.map((e) => e.before - e.after));
+  const avg = drops.length ? drops.reduce((x, y) => x + y, 0) / drops.length : null;
+  const statusWord = { afgerond: 'afgerond', 'niet afgerond': 'zorgvuldig afgesloten, nog niet klaar', gestopt: 'gestopt' };
+  const items = all.map((e) => {
+    const when = fmtShort(e.startedAt) + ', ' + fmtTime(e.startedAt);
+    if (e.kind === 'emdr') {
+      const det = [];
+      if (e.type === 'flashforward' && e.ff && e.ff.length) det.push(['Ergste scenario', e.ff[e.ff.length - 1]]);
+      if (e.image) det.push(['Beeld', e.image]);
+      if (e.nc) det.push(['Negatieve gedachte', e.nc]);
+      if (e.pc) det.push(['Helpende gedachte', e.pc + (e.vocStart != null ? ' (' + e.vocStart + ' naar ' + (e.vocEnd ?? '?') + ' van 7)' : '')]);
+      if (e.emotions && e.emotions.length) det.push(['Gevoel', e.emotions.join(', ')]);
+      if (e.body && e.body.length) det.push(['Lichaam', e.body.join(', ')]);
+      det.push(['Sets', String(e.sets || 0)]);
+      if (e.reeval != null && e.reeval >= 0) det.push(['Bij terugblik', 'spanning ' + e.reeval]);
+      (e.notes || []).forEach((n) => det.push([n.final ? 'Notitie' : 'Na set ' + n.set, n.text]));
+      return '<li class="j-item"><div class="j-top"><span>' + esc(when) + '</span><span>' + (e.type === 'flashforward' ? 'Flashforward' : 'Verwerken') + ', ' + esc(statusWord[e.status] || e.status || '') + '</span></div>' +
+        '<h3>' + esc(e.label || 'Voorval') + '</h3>' + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
+        '<details><summary>Details</summary><dl>' + det.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></details>' +
+        '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
+    }
+    return '<li class="j-item rust"><div class="j-top"><span>' + esc(when) + '</span><span>Tot rust komen</span></div><h3>' + esc(e.name || 'Oefening') + '</h3>' +
+      dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
+      '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
+  }).join('');
+  root.innerHTML =
+    '<section class="page journal">' +
+    '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button><h1>Logboek</h1>' +
+    '<p>Hoe je spanning veranderde, per oefening en per sessie. Alles staat alleen op dit apparaat.</p></header>' +
+    '<div class="wrap">' +
+    (all.length
+      ? '<p class="j-sum">' + (recent.length ? summaryLine(recent, avg) : 'Geen sessies in de afgelopen 30 dagen.') + '</p>' +
+        '<ol class="j-list">' + items + '</ol>'
+      : '<div class="empty"><p class="empty-t">Nog niets in je logboek.</p><p>Na een oefening of een sessie zie je hier hoe je spanning veranderde: van het begin, naar het eind.</p><button type="button" class="btn primary" data-go="calm">Begin met een rustoefening</button></div>') +
+    '</div></section>';
+  $$('.j-del', root).forEach((b) => b.addEventListener('click', async () => {
+    const v = await Sheet.open({ title: 'Verwijderen?', text: 'Dit item verdwijnt uit je logboek.', options: [{ label: 'Verwijderen', value: 'yes', kind: 'danger' }, { label: 'Annuleren', value: null }] });
+    if (v === 'yes') { Journal.remove(b.dataset.del); renderJournal(root); }
+  }));
+}
+
+/* ---------- Hulp en bronnen ---------- */
+function renderHelp(root) {
+  const src = [
+    ['Shapiro, F. (2018). EMDR Therapy: Basic Principles, Protocols, and Procedures, 3e druk.', 'Het standaardprotocol in acht fasen, waaronder de rustige of veilige plek.', null],
+    ['De Jongh, A. & Ten Broeke, E. Handboek EMDR.', 'Het Nederlandse standaardwerk voor behandelaars.', 'https://www.bol.com/nl/nl/p/handboek-emdr/9200000090425384/'],
+    ['Shapiro, F. (2012). Getting Past Your Past.', 'Zelfhulptechnieken uit de voorbereidingsfase van EMDR.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3662281'],
+    ['Jarero, I. & Artigas, L. (2021). The EMDR therapy butterfly hug method for self-administered bilateral stimulation.', 'De vlinderknuffel.', 'https://www.emdria.org/resource/the-emdr-therapy-butterfly-hug-method-for-self-administered-bilateral-stimulation-iberoamerican-journal-of-psychotraumatology-and-dissociation/'],
+    ['Shapiro, E. (2007). The Four Elements Exercise. Journal of EMDR Practice and Research, 1(2).', 'De vier elementen.', 'https://www.emdria.org/wp-content/uploads/2024/01/4-Elements-Script_Present-Safety-.pdf'],
+    ['Parnell, L. (2008). Tapping In.', 'Krachtbronnen aantikken met bilaterale stimulatie.', 'https://www.soundstrue.com/products/tapping-in-1'],
+    ['Logie, R. & De Jongh, A. (2014). The Flashforward Procedure: Confronting the catastrophe. Journal of EMDR Practice and Research, 8(1).', 'Het ergste toekomstbeeld verwerken.', 'https://research.vu.nl/en/publications/the-flashforward-procedure-confronting-the-catastrophe/'],
+    ['Van Veen, S., Engelhard, I. & Van den Hout, M. (2016). The effects of eye movements on emotional memories.', 'Werkgeheugen: waarom een drukke taak een herinnering minder heftig maakt.', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4933790/'],
+    ['Waterman, L. & Cooper, J. (2020). Self-administered EMDR therapy. BJPsych Open.', 'Over het beperkte onderzoek naar zelf-EMDR en de risico’s.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7576659']
+  ];
+  root.innerHTML =
+    '<section class="page help">' +
+    '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button><h1>Hulp en bronnen</h1></header>' +
+    '<div class="wrap help-grid">' +
+    '<div class="g-box crisis">' + CRISIS_HTML + '</div>' +
+    '<article><h2>Wanneer zoek je hulp?</h2><ul>' +
+    '<li>Als je klachten erger worden in plaats van minder, of na een paar dagen niet zakken.</li>' +
+    '<li>Als er steeds oudere of grotere herinneringen opkomen.</li>' +
+    '<li>Als je slecht slaapt, herbelevingen hebt of dingen gaat vermijden.</li>' +
+    '<li>Als je je vaak wazig, verdoofd of onwerkelijk voelt.</li></ul>' +
+    '<p>Begin bij je huisarts of de praktijkondersteuner ggz. EMDR-therapeuten vind je in het register van de Vereniging EMDR Nederland, op <a href="https://www.emdr.nl" target="_blank" rel="noopener">emdr.nl</a>.</p></article>' +
+    '<article><h2>Hoe werkt het?</h2><p>Als je een nare herinnering voor je haalt en tegelijk iets doet wat je werkgeheugen bezighoudt, zoals een licht volgen of tonen links en rechts horen, wordt de herinnering minder levendig en minder emotioneel. Dat is in veel onderzoek gevonden. Dat geldt ook voor iets fijns: een snelle set maakt ook een helpende gedachte of een prettig beeld vager. Daarom gaan de rustige oefeningen en het versterken van de helpende gedachte juist met langzame, korte sets.</p>' +
+    '<p>Zelf-EMDR is weinig onderzocht. Daarom is Deining alleen bedoeld voor kleine, afgebakende voorvallen, en zit er veel ruimte in om te pauzeren en zorgvuldig af te sluiten.</p></article>' +
+    '<article><h2>Waar is het voor?</h2><p>Verwerken is bedoeld voor kleine, afgebakende voorvallen. Een goed voorval heeft dit:</p><ul>' +
+    EXAMPLES.criteria.map((c) => '<li>' + esc(c) + '</li>').join('') +
+    '</ul><p><button type="button" class="btn ghost sm" data-go="examples">Bekijk voorbeelden</button></p></article>' +
+    '<article><h2>Begrippen</h2><dl class="terms">' +
+    '<dt>Spanning (SUD)</dt><dd>Hoe storend iets voelt, van 0 (neutraal) tot 10 (het ergste).</dd>' +
+    '<dt>Negatieve gedachte (NC)</dt><dd>Wat je bij het voorval over jezelf gelooft, zoals: ik schiet tekort.</dd>' +
+    '<dt>Helpende gedachte (PC)</dt><dd>Wat je liever over jezelf wilt geloven, zoals: ik ben goed genoeg.</dd>' +
+    '<dt>Geloofwaardigheid (VoC)</dt><dd>Hoe waar de helpende gedachte voelt, van 1 tot 7.</dd>' +
+    '<dt>Flashforward</dt><dd>Het ergste beeld van iets wat nog moet komen. Dat verwerk je zoals een herinnering.</dd>' +
+    '<dt>Bilaterale stimulatie</dt><dd>Afwisselend links en rechts: een licht, tonen, of tikken.</dd></dl></article>' +
+    '<article class="wide"><h2>Waar is Deining op gebaseerd?</h2><ul class="src">' +
+    src.map(([t, d, u]) => '<li>' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t)) + '<span>' + esc(d) + '</span></li>').join('') +
+    '</ul><p class="hint">De instellingen volgen wat gangbare EMDR-apps bieden: vorm, kleur, grootte, pad, lichtbalk, twee lichten, tonen met stereo, achtergrondgeluid, trillen, tempo, setlengte en presets.</p></article>' +
+    '<article><h2>Over Deining</h2><p>Alles wat je invult blijft in deze browser, op dit apparaat. Deining verstuurt niets.</p>' +
+    (Speech.natural.length ? '<p class="hint">Voorlezen met de natuurlijke stemmen Pim en Nathalie gebeurt op deze Mac zelf. De stemmen zijn gemaakt met vrij te gebruiken opnames (CC0). De spraak komt van sherpa-onnx (Apache-2.0) met espeak-ng (GPL-3.0) voor de uitspraak, in een apart hulpprogramma. De licenties en bronnen staan in de app, in de map Resources/voices/LICENSES.</p>' : '') +
+    '<p><button type="button" class="link-btn" data-go="disclaimer">Lees de uitleg en voorwaarden opnieuw</button></p>' + poweredBy('in-help') + '</article>' +
+    '</div></section>';
+}
+
+/* ---------- Uitleg vooraf ---------- */
+function renderDisclaimer(root, params) {
+  const first = !!params.first || !Store.get('accepted', null);
+  root.innerHTML =
+    '<section class="page disclaimer">' +
+    '<header class="page-head wrap">' + (first ? '' : '<button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button>') +
+    '<h1>Voordat je begint</h1></header>' +
+    '<div class="wrap disc">' +
+    '<p class="lead">Deining helpt je tot rust te komen met bilaterale stimulatie: een licht dat links en rechts beweegt, tonen die om de beurt links en rechts klinken, of zelf tikken met de vlinderknuffel.</p>' +
+    '<p class="lead">Daarnaast kun je met een zelfhulpversie van het EMDR-protocol een klein, afgebakend voorval verwerken. Denk aan een cliënt die boos werd na je advies, kritiek waar collega’s bij waren, of een ruzie thuis over iets kleins.</p>' +
+    '<p><button type="button" class="link-btn" id="disc-ex">Bekijk meer voorbeelden, en wanneer je beter naar een therapeut gaat</button></p>' +
+    '<h2>Deining is geen therapie</h2><ul>' +
+    '<li>Het vervangt geen behandelaar. Zelf toegepaste EMDR is nog maar weinig onderzocht, en beroepsverenigingen raden aan EMDR met een getrainde therapeut te doen.</li>' +
+    '<li><b>Gebruik het verwerken niet</b> bij trauma of PTSS-klachten (zoals herbelevingen of nachtmerries), jeugdtrauma, misbruik of geweld, rouw, suïcidale gedachten, een psychose, bipolaire of dissociatieve klachten, verslaving of in een crisis. Daarvoor is therapie nodig.</li>' +
+    '<li>Ben je in behandeling bij een psycholoog of psychiater? Overleg dan eerst met je behandelaar.</li>' +
+    '<li>Heb je epilepsie, ben je gevoelig voor lichtflitsen of heb je oogklachten? Gebruik dan de stand Geen beeld, met alleen geluid.</li>' +
+    '<li>Gebruik Deining niet in het verkeer, en niet als je direct daarna moet rijden.</li>' +
+    '<li>Je kunt altijd stoppen. Worden je klachten erger in plaats van minder, neem dan contact op met je huisarts.</li></ul>' +
+    '<div class="g-box crisis">' + CRISIS_HTML + '</div>' +
+    '<p>Alles wat je invult blijft op dit apparaat. Er wordt niets verstuurd.</p>' +
+    (first
+      ? '<label class="check accept" for="disc-ok"><input type="checkbox" id="disc-ok"><span>Ik heb dit gelezen en begrijp dat Deining geen therapie is.</span></label>' +
+        '<div class="disc-go"><button type="button" class="btn primary" id="disc-go" disabled>Akkoord, verder</button></div>'
+      : '<div class="disc-go"><button type="button" class="btn primary" data-go="home">Terug naar het begin</button></div>') +
+    '<div class="disc-brand">' + poweredBy() + '</div>' +
+    '</div></section>';
+  const dx = $('#disc-ex');
+  if (dx) dx.addEventListener('click', () => Sheet.open({ title: 'Waar is het voor?', html: examplesSheetHtml(), options: [{ label: 'Terug', value: null, kind: 'primary' }] }));
+  if (first) {
+    const cb = $('#disc-ok'), go = $('#disc-go');
+    cb.addEventListener('change', () => { go.disabled = !cb.checked; });
+    go.addEventListener('click', () => { if (!cb.checked) return; Store.set('accepted', { at: Date.now(), v: 1 }); App.go('home'); });
+  }
+}
+
+/* ---------- Waar is het voor: voorbeelden ---------- */
+function shiftHtml(nc) {
+  return '<p class="shift"><span class="from">‘' + esc(nc) + '’</span><span class="arrow">' + ICON.arrow + '</span><span class="to">‘' + esc(pairPC(nc)) + '’</span></p>';
+}
+function exItem(e) {
+  return '<li class="ex-item"><p class="ex-title">' + esc(e.title) + '</p>' +
+    (e.worst ? '<p class="ex-worst"><span>Ergste beeld:</span> ' + esc(e.worst) + '</p>' : shiftHtml(e.nc)) +
+    '<button type="button" class="btn ghost sm" data-start="emdr" data-example="' + esc(e.id) + '">Dit herken ik</button></li>';
+}
+function renderExamples(root) {
+  root.innerHTML =
+    '<section class="page examples">' +
+    '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button>' +
+    '<h1>Waar is het voor?</h1><p>Verwerken in Deining is bedoeld voor kleine, afgebakende voorvallen. Bij elk voorbeeld zie je de negatieve gedachte die er vaak bij hoort, en de helpende gedachte waar je naartoe werkt. Herken je iets? Dan begin je meteen met dat voorval.</p></header>' +
+    '<div class="wrap">' +
+    '<section class="ex-sec"><h2>Zo herken je een goed voorval</h2><ul class="criteria">' + EXAMPLES.criteria.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ul></section>' +
+    '<section class="ex-sec"><h2>Op het werk</h2><ul class="ex-list">' + EXAMPLES.werk.map(exItem).join('') + '</ul></section>' +
+    '<section class="ex-sec"><h2>Thuis en daarbuiten</h2><ul class="ex-list">' + EXAMPLES.thuis.map(exItem).join('') + '</ul></section>' +
+    '<section class="ex-sec"><h2>Iets waar je tegen opziet</h2><p class="ex-lead">Met flashforward verwerk je het ergste beeld van iets wat nog moet komen.</p><ul class="ex-list">' + EXAMPLES.flash.map(exItem).join('') + '</ul></section>' +
+    '<section class="ex-sec"><h2>Liever met een therapeut</h2><ul class="not-list">' + EXAMPLES.therapist.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
+    '<p class="hint">Twijfel je? Begin met een rustoefening, of bespreek het met je huisarts of een EMDR-therapeut.</p></section>' +
+    '<div class="ex-cta"><button type="button" class="btn primary" data-start="emdr">Begin met verwerken</button><button type="button" class="btn ghost" data-go="calm">Tot rust komen</button></div>' +
+    '</div></section>';
+}

@@ -1,0 +1,21 @@
+# Gegenereerd
+dist/
+mac/web/index.html
+mac/out/
+*.zip
+*.tgz
+
+# Te groot of op te halen (zie README.md)
+mac/node_modules/
+mac/package/
+mac/voices/*/model.onnx
+mac/voices/*/tokens.txt
+mac/voices/espeak-ng-data/
+
+# Testuitvoer
+test/shots/
+test/electron-userdata*/
+
+# Overig
+*.bak
+.DS_Store
