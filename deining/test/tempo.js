@@ -1,0 +1,134 @@
+// Tempo per soort set: verwerken gaat snel, het versterken van de helpende gedachte en het toekomstbeeld langzaam.
+// Iets wat dwarszit tijdens het versterken, en spanning in het toekomstbeeld, worden weer snel verwerkt.
+// De duur van een set lezen we af aan de voortgangsbalk; het label 'langzaam' staat bij de set.
+const { chromium } = require('playwright');
+const path = require('path');
+const DIST = 'file://' + path.resolve(__dirname, '../dist/test.html');
+const FAST = { calm: { cycles: 4, countdown: 0 }, process: { cycles: 4, countdown: 0 }, general: { reveal: false } };
+const SEED = { accepted: { at: 1, v: 1 }, introSeen: true, testDone: true, calmPlace: { place: 'een bankje aan het water', word: 'water' }, settings: FAST };
+
+const wait = (p, ms) => p.waitForTimeout(ms);
+async function tapL(p, l) { await wait(p, 470); await l.click(); }
+const B = (p, name) => tapL(p, p.getByRole('button', { name, exact: true }).first());
+const C = (p, text) => tapL(p, p.locator('.choice', { hasText: text }).first());
+const W = (p, text, timeout = 15000) => p.locator('.g-msg', { hasText: text }).first().waitFor({ timeout });
+const tick = (p, v) => p.locator('.tick[data-v="' + v + '"]').click();
+const errors = [];
+const results = [];
+function check(cond, msg) { results.push((cond ? 'ok   ' : 'FOUT ') + msg); if (!cond) errors.push(msg); }
+
+/* Meet een lopende set: geschatte duur in seconden (uit de voortgangsbalk) en het label. Stopt de set daarna. */
+async function measure(p) {
+  try {
+    await p.waitForSelector('#bls.on', { timeout: 10000 });
+  } catch (e) {
+    const msg = await p.evaluate(() => [...document.querySelectorAll('.g-msg')].map((x) => x.textContent).join(' / '));
+    throw new Error('geen set gestart; scherm: ' + msg);
+  }
+  await wait(p, 600);
+  const read = () => p.evaluate(() => {
+    const m = /scaleX\(([\d.]+)\)/.exec(document.querySelector('#bls-bar').style.transform || '');
+    return { t: performance.now(), s: m ? +m[1] : 0, meta: document.querySelector('#bls-meta').textContent };
+  });
+  const a = await read();
+  await wait(p, 1500);
+  const b = await read();
+  await p.click('#bls-stop');
+  /* De volgende set kan meteen beginnen (zonder Start); dan verandert het setnummer zonder dat het scherm sluit. */
+  await p.waitForFunction((m) => !document.querySelector('#bls').classList.contains('on') || document.querySelector('#bls-meta').textContent !== m, b.meta);
+  const dur = (b.t - a.t) / 1000 / Math.max(1e-6, b.s - a.s);
+  return { dur: Math.round(dur * 10) / 10, meta: b.meta };
+}
+function expectSet(label, m, slow) {
+  const okDur = slow ? m.dur > 6.5 && m.dur < 9.5 : m.dur > 3 && m.dur < 5;
+  const okTag = slow === /langzaam/.test(m.meta);
+  check(okDur && okTag, label + ': ' + m.dur + ' s, "' + m.meta + '" (verwacht ' + (slow ? 'langzaam, ca. 8 s' : 'snel, ca. 4 s') + ')');
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript((d) => {
+    window.AudioContext = undefined; window.webkitAudioContext = undefined;
+    if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); }
+  }, SEED);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await p.goto(DIST);
+  await p.waitForSelector('.home');
+
+  /* Naar het verwerken van een voorval */
+  await p.locator('.module.emdr').click();
+  await W(p, 'Vink aan'); await B(p, 'Verder');
+  await C(p, 'Ja');
+  await W(p, 'Hoe gespannen'); await B(p, 'Verder');
+  await W(p, 'Je weet hoe het gaat'); await B(p, 'Verder');
+  await W(p, 'rustige plek'); await B(p, 'Verder');
+  await C(p, 'Nee, ik ben er klaar voor');
+  await C(p, 'Iets wat gebeurd is');
+  await W(p, 'Waar gaat het over');
+  await p.locator('.chip[data-ex="w1"]').click(); await B(p, 'Verder');
+  await C(p, 'Ja');
+  await W(p, 'welk moment is nu het naarst'); await B(p, 'Verder');
+  await W(p, 'hoort erbij'); await p.locator('.cog-suggest .cog').click(); await B(p, 'Verder');
+  await W(p, 'liever over jezelf'); await p.locator('.cog-suggest .cog').click(); await B(p, 'Verder');
+  await W(p, 'Hoe waar voelt dat nu'); await B(p, 'Verder');
+  await W(p, 'Welke gevoelens'); await B(p, 'Verder');
+  await W(p, 'Hoe storend'); await tick(p, 6); await B(p, 'Verder');
+  await W(p, 'Waar voel je het'); await B(p, 'Verder');
+  await W(p, 'We gaan nu verwerken'); await B(p, 'Start');
+
+  expectSet('verwerken, set 1', await measure(p), false);
+  await C(p, 'Het wordt rustiger');
+  expectSet('verwerken, set 2', await measure(p), false);
+  await C(p, 'Het wordt rustiger');
+  await W(p, 'Hoe storend voelt het nu'); await tick(p, 0); await B(p, 'Verder');
+  await W(p, 'neutraal'); await B(p, 'Verder');
+
+  /* Versterken van de helpende gedachte */
+  await W(p, 'De sets gaan daarbij langzamer');
+  await C(p, 'Die past');
+  await W(p, 'Hoe waar voelt dat nu'); await tick(p, 6); await B(p, 'Verder');
+  expectSet('versterken, set 1', await measure(p), true);
+  await W(p, 'Hoe waar voelen de woorden'); await tick(p, 6); await B(p, 'Verder');
+  expectSet('versterken, set 2', await measure(p), true);
+  await W(p, 'Hoe waar voelen de woorden'); await tick(p, 6); await B(p, 'Verder');
+  await W(p, 'Wat maakt het een 6'); await C(p, 'Er zit nog iets dwars');
+  await W(p, 'Wat zit er dwars'); await p.fill('#g-text', 'een stemmetje dat zegt: ja maar'); await B(p, 'Start');
+  expectSet('iets wat dwarszit (verwerken)', await measure(p), false);
+  await W(p, 'Hoe waar voelen de woorden'); await tick(p, 7); await B(p, 'Verder');
+  await W(p, 'Een 7'); await B(p, 'Start');
+  expectSet('laten landen', await measure(p), true);
+
+  /* Lichaam en toekomstbeeld */
+  await C(p, 'Nee, het voelt rustig');
+  await C(p, 'Ja, graag');
+  await W(p, 'filmpje'); await B(p, 'Start');
+  expectSet('toekomstbeeld afspelen', await measure(p), true);
+  await C(p, 'Er kwam spanning op');
+  await W(p, 'Waar in het filmpje'); await B(p, 'Start');
+  expectSet('spanning in het toekomstbeeld (verwerken)', await measure(p), false);
+  expectSet('toekomstbeeld opnieuw afspelen', await measure(p), true);
+  await C(p, 'Rustig, het ging goed');
+  await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
+  await W(p, 'nu een 0'); await B(p, 'Verder');
+  await W(p, 'opschrijven'); await B(p, 'Overslaan');
+  await p.waitForSelector('.home', { timeout: 20000 });
+  const j = JSON.parse(await p.evaluate(() => localStorage.getItem('deining.journal')))[0];
+  check(j.status === 'afgerond' && j.vocEnd === 7 && j.future === 'goed', 'logboek: ' + j.status + ', voc ' + j.vocStart + ' naar ' + j.vocEnd + ', toekomst ' + j.future);
+
+  /* Uitleg in de instellingen */
+  await p.click('[data-go="settings"]');
+  await p.waitForSelector('#set-bpm');
+  const hint = await p.locator('.hint', { hasText: 'half zo snel' }).count();
+  check(hint === 1, 'uitleg bij Verwerken in de instellingen');
+  await p.click('#tab-calm');
+  await wait(p, 300);
+  check((await p.locator('.hint', { hasText: 'half zo snel' }).count()) === 0, 'die uitleg staat niet bij Tot rust komen');
+
+  console.log(results.join('\n'));
+  console.log(errors.length ? 'FOUTEN: ' + errors.join(' | ') : 'geen fouten');
+  await browser.close();
+  process.exit(errors.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

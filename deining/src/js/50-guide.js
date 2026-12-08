@@ -1,0 +1,535 @@
+/* ---------- De begeleider: praat met je tussen de sets ---------- */
+
+const Speech = (() => {
+  const sys = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+  /* In de Mac-app zijn er twee natuurlijke stemmen die op de Mac zelf draaien. */
+  const bridge = window.deiningNative && window.deiningNative.tts && typeof window.deiningNative.tts.speak === 'function' ? window.deiningNative.tts : null;
+  const NATURAL = bridge ? [
+    { id: 'deining:pim', key: 'pim', name: 'Pim', desc: 'man' },
+    { id: 'deining:nathalie', key: 'nathalie', name: 'Nathalie', desc: 'vrouw, Vlaams' }
+  ] : [];
+  const ok = sys || NATURAL.length > 0;
+  let voices = [];
+  let onChange = null;
+  let token = 0, src = null, ctx = null, out = null;
+  function load() {
+    if (sys) { try { voices = window.speechSynthesis.getVoices().filter((v) => /^nl([-_]|$)/i.test(v.lang)); } catch (e) { voices = []; } }
+    if (onChange) { try { onChange(); } catch (e) { /* niets */ } }
+  }
+  if (sys) {
+    load();
+    try { window.speechSynthesis.addEventListener('voiceschanged', load); } catch (e) { /* oudere browsers */ }
+  }
+  /* De gekozen stem: een natuurlijke stem (Mac-app) of een stem van het systeem. */
+  function currentId() {
+    const id = Settings.g().voice || '';
+    if (NATURAL.some((v) => v.id === id)) return id;
+    if (voices.some((v) => v.voiceURI === id)) return id;
+    return NATURAL.length ? NATURAL[0].id : (voice() ? voice().voiceURI : '');
+  }
+  function voice() {
+    const id = Settings.g().voice;
+    return voices.find((v) => v.voiceURI === id) || voices.find((v) => /nl[-_]NL/i.test(v.lang)) || voices[0] || null;
+  }
+  function audio() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination); } catch (e) { ctx = null; return null; }
+    }
+    if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* niets */ } }
+    return ctx;
+  }
+  function stop() {
+    token++;
+    if (src) { try { src.onended = null; src.stop(); } catch (e) { /* niets */ } src = null; }
+    if (sys) { try { window.speechSynthesis.cancel(); } catch (e) { /* niets */ } }
+  }
+  function play(res, my) {
+    return new Promise((resolve) => {
+      const c = audio();
+      if (!c || my !== token || !res || !res.samples || !res.samples.length) { resolve(); return; }
+      const data = res.samples instanceof Float32Array ? res.samples : new Float32Array(res.samples);
+      const buf = c.createBuffer(1, data.length, res.sampleRate || 22050);
+      buf.copyToChannel(data, 0);
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      s.connect(out);
+      s.onended = () => { if (src === s) src = null; resolve(); };
+      src = s;
+      s.start();
+    });
+  }
+  async function sayNatural(list, key, my) {
+    const speed = (Settings.g().rate || 1) * 0.92;
+    let next = bridge.speak(key, list[0], speed);
+    for (let i = 0; i < list.length; i++) {
+      let res = null;
+      try { res = await next; } catch (e) { res = null; }
+      if (my !== token) return;
+      if (i + 1 < list.length) next = bridge.speak(key, list[i + 1], speed);
+      if (!res && i === 0) { saySystem(list); return; }
+      await play(res, my);
+      if (my !== token) return;
+      if (i + 1 < list.length) await sleep(320);
+    }
+  }
+  function saySystem(list) {
+    if (!sys) return;
+    const v = voice();
+    list.forEach((text) => {
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = v ? v.lang : 'nl-NL';
+        if (v) u.voice = v;
+        u.rate = Settings.g().rate || 1;
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* niets */ }
+    });
+  }
+  function say(parts, force) {
+    if (!ok || (!Settings.g().speech && !force)) return;
+    stop();
+    const list = [].concat(parts).map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!list.length) return;
+    const nat = NATURAL.find((v) => v.id === currentId());
+    if (nat) { sayNatural(list, nat.key, token).catch(() => { /* niets */ }); return; }
+    saySystem(list);
+  }
+  /* Laad de gekozen natuurlijke stem alvast, zodat de eerste zin niet op zich laat wachten. */
+  let warmed = '';
+  function warm() {
+    const nat = NATURAL.find((v) => v.id === currentId());
+    if (!nat || warmed === nat.key) return;
+    warmed = nat.key;
+    try { bridge.speak(nat.key, 'Hallo.', 1).catch(() => { warmed = ''; }); } catch (e) { warmed = ''; }
+  }
+  function unlock() {
+    if (NATURAL.length) { audio(); warm(); }
+    if (!sys) return;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch (e) { /* niets */ }
+  }
+  return { ok, natural: NATURAL, say, stop, unlock, warm, load, currentId, voices: () => voices, onVoices: (f) => { onChange = f; } };
+})();
+
+/* Paneel onderin voor keuzes en bevestigingen (de sandbox kent geen confirm()). */
+const Sheet = (() => {
+  let root, resolver = null;
+  function mount() {
+    root = $('#sheet');
+    $('.sheet-back', root).addEventListener('click', () => close(null));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && resolver) close(null); });
+  }
+  function open({ title, text, html, options }) {
+    if (resolver) close(null);
+    return new Promise((res) => {
+      resolver = res;
+      const card = $('.sheet-card', root);
+      card.innerHTML = '<h2 id="sheet-title">' + esc(title) + '</h2>' +
+        (text ? '<p>' + esc(text) + '</p>' : '') + (html || '') +
+        '<div class="sheet-opts">' + options.map((o, i) => '<button type="button" class="btn ' + (o.kind || 'ghost') + '" data-i="' + i + '">' + esc(o.label) + '</button>').join('') + '</div>';
+      $$('[data-i]', card).forEach((b) => b.addEventListener('click', () => close(options[+b.dataset.i].value)));
+      root.hidden = false;
+      requestAnimationFrame(() => root.classList.add('on'));
+      const first = $('[data-i]', card);
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+  function close(v) {
+    if (!resolver) return;
+    const r = resolver; resolver = null;
+    root.classList.remove('on');
+    setTimeout(() => { if (!resolver) root.hidden = true; }, 230);
+    r(v);
+  }
+  return { mount, open, close, isOpen: () => !!resolver };
+})();
+
+const SCALES = {
+  sud: {
+    aria: 'Hoe storend, van 0 tot 10', low: '0 neutraal', high: '10 het ergste',
+    word: (v) => (v === 0 ? 'neutraal' : v <= 2 ? 'een beetje' : v <= 4 ? 'merkbaar' : v <= 6 ? 'behoorlijk' : v <= 8 ? 'erg' : 'heel erg')
+  },
+  voc: {
+    aria: 'Hoe waar, van 1 tot 7', low: '1 helemaal niet waar', high: '7 helemaal waar',
+    word: (v) => ['', 'helemaal niet waar', 'nauwelijks waar', 'een beetje waar', 'half waar', 'grotendeels waar', 'bijna helemaal waar', 'helemaal waar'][v] || ''
+  },
+  stress: {
+    aria: 'Spanning, van 0 tot 10', low: '0 ontspannen', high: '10 heel gespannen',
+    word: (v) => (v === 0 ? 'helemaal ontspannen' : v <= 2 ? 'ontspannen' : v <= 4 ? 'een beetje gespannen' : v <= 6 ? 'gespannen' : v <= 8 ? 'erg gespannen' : 'heel erg gespannen')
+  }
+};
+
+/* Schalen waarbij de zee meebeweegt: hoe storend iets is, en hoeveel spanning je voelt. */
+const seaKind = (k) => k === 'sud' || k === 'stress';
+
+const Guide = (() => {
+  let refs = null, pending = null, step = null, st = {};
+  /* Een tweede tik op dezelfde plek, vlak na de eerste, hoort bij een dubbeltik: die slaat het volgende scherm niet over. */
+  let lastTap = { t: -1e9, x: -999, y: -999 };
+  function tapOk(ev) {
+    const x = ev && typeof ev.clientX === 'number' ? ev.clientX : -999;
+    const y = ev && typeof ev.clientY === 'number' ? ev.clientY : -999;
+    const now = performance.now();
+    if (now - lastTap.t < 450 && Math.abs(x - lastTap.x) < 40 && Math.abs(y - lastTap.y) < 40) return false;
+    lastTap = { t: now, x, y };
+    return true;
+  }
+
+  function mount(r) {
+    refs = r;
+    refs.msg.addEventListener('click', revealAll);
+  }
+  function revealAll() {
+    if (!refs) return;
+    [refs.msg, refs.input, refs.actions].forEach((n) => n.classList.remove('reveal'));
+  }
+  function ask(s) {
+    if (pending) { const p = pending; pending = null; p.reject(new Signal('replaced')); }
+    return new Promise((resolve, reject) => { pending = { resolve, reject }; render(s); });
+  }
+  function settle(result) {
+    if (!pending) return;
+    const p = pending; pending = null;
+    st.token = null;
+    Speech.stop();
+    p.resolve(result);
+  }
+  function interrupt(kind) {
+    if (!pending) return false;
+    const p = pending; pending = null;
+    st.token = null;
+    Speech.stop();
+    if (step && step.input && step.input.type === 'scale' && seaKind(step.input.kind)) Session.seaRevert();
+    p.reject(new Signal(kind));
+    return true;
+  }
+
+  /* Zachte overgang: de vorige tekst ebt weg (een stil afdrukje dat vervaagt en wegzakt),
+     terwijl de nieuwe tekst uit de mist opkomt. Het afdrukje is onzichtbaar voor schermlezers
+     en niet aan te klikken. */
+  let ghostEl = null, ghostT = 0;
+  function ghost(msg) {
+    if (ghostEl) { ghostEl.remove(); ghostEl = null; clearTimeout(ghostT); }
+    const body = msg.parentNode;
+    if (!body || !msg.childElementCount) return false;
+    const r = msg.getBoundingClientRect(), br = body.getBoundingClientRect();
+    if (!r.height) return false;
+    const gh = document.createElement('div');
+    gh.className = 'g-ghost';
+    gh.setAttribute('aria-hidden', 'true');
+    gh.inert = true;
+    gh.innerHTML = msg.innerHTML;
+    /* wat nog niet zichtbaar was, blijft onzichtbaar */
+    Array.from(msg.children).forEach((c, k) => { const o = getComputedStyle(c).opacity; if (gh.children[k]) gh.children[k].style.opacity = o; });
+    $$('[id]', gh).forEach((n) => n.removeAttribute('id'));
+    gh.style.left = (r.left - br.left).toFixed(1) + 'px';
+    gh.style.top = (r.top - br.top).toFixed(1) + 'px';
+    gh.style.width = r.width.toFixed(1) + 'px';
+    body.appendChild(gh);
+    ghostEl = gh;
+    ghostT = setTimeout(() => { gh.remove(); if (ghostEl === gh) ghostEl = null; }, 560);
+    return true;
+  }
+
+  function render(s) {
+    step = s;
+    st = { value: null, token: {} };
+    const { msg, input, actions } = refs;
+    const vars = s.vars || {};
+    const paras = [].concat(s.text || []).filter(Boolean);
+    const reveal = Settings.g().reveal && !reducedMotion();
+    const ebb = reveal && ghost(msg);
+    const d0 = ebb ? 0.22 : 0;
+    let i = 0, html = '';
+    if (s.title) html += '<h2 class="g-title" style="--i:' + i++ + '">' + esc(s.title) + '</h2>';
+    if (s.picture && PICTURES[s.picture]) html += '<div class="g-pic" style="--i:' + i++ + '">' + PICTURES[s.picture] + '</div>';
+    paras.forEach((p) => { html += '<p class="g-p" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
+    if (s.quote) html += '<blockquote class="g-quote" style="--i:' + i++ + '">' + esc(s.quote) + '</blockquote>';
+    [].concat(s.textAfter || []).filter(Boolean).forEach((p) => { html += '<p class="g-p" style="--i:' + i++ + '">' + tpl(p, vars) + '</p>'; });
+    if (s.list) html += '<ul class="g-list" style="--i:' + i++ + '">' + s.list.map((li) => '<li>' + tpl(li, vars) + '</li>').join('') + '</ul>';
+    if (s.box) html += '<div class="g-box ' + (s.box.tone || '') + '" style="--i:' + i++ + '">' + s.box.html + '</div>';
+    msg.innerHTML = html;
+    const d = (reveal ? Math.min(i, 6) * 0.38 + d0 : 0).toFixed(2) + 's';
+    [msg, input, actions].forEach((n) => { n.classList.remove('reveal'); n.style.setProperty('--d', d); n.style.setProperty('--d0', d0 + 's'); });
+    void msg.offsetWidth;
+    if (reveal) [msg, input, actions].forEach((n) => n.classList.add('reveal'));
+    renderInput(s, vars);
+    renderActions(s);
+    window.scrollTo(0, 0);
+    try { msg.focus({ preventScroll: true }); } catch (e) { /* niets */ }
+    Speech.say([s.title].concat(paras.map((p) => tplPlain(p, vars)), s.quote ? [s.quote] : [], [].concat(s.textAfter || []).map((p) => tplPlain(p, vars))));
+  }
+
+  function noteHtml(inp) {
+    if (!inp.note) return '';
+    return '<div class="note"><button type="button" class="link-btn" id="g-note-toggle" aria-expanded="false">+ Kort noteren wat er opkwam</button>' +
+      '<input id="g-note" type="text" maxlength="160" autocomplete="off" placeholder="een paar woorden, alleen voor jezelf" hidden></div>';
+  }
+  function bindNote(box) {
+    const t = $('#g-note-toggle', box), f = $('#g-note', box);
+    if (!t) return;
+    t.addEventListener('click', () => { f.hidden = false; t.hidden = true; f.focus(); });
+  }
+  const noteVal = () => { const f = refs && $('#g-note', refs.input); return f && f.value.trim() ? f.value.trim() : ''; };
+
+  function renderInput(s, vars) {
+    const box = refs.input;
+    box.innerHTML = '';
+    const inp = s.input;
+    if (!inp) return;
+    switch (inp.type) {
+      case 'choices': {
+        box.innerHTML = '<div class="choices">' + inp.options.map((o, idx) =>
+          '<button type="button" class="choice' + (o.tone ? ' ' + o.tone : '') + '" data-i="' + idx + '"><span class="c-l">' + tpl(o.label, vars) + '</span>' +
+          (o.hint ? '<span class="c-h">' + tpl(o.hint, vars) + '</span>' : '') + '</button>').join('') + '</div>' + noteHtml(inp);
+        $$('.choice', box).forEach((b) => b.addEventListener('click', (ev) => { if (!tapOk(ev)) return; settle({ action: 'choice', value: inp.options[+b.dataset.i].value, note: noteVal() }); }));
+        bindNote(box);
+        break;
+      }
+      case 'scale': {
+        const min = inp.min ?? 0, max = inp.max ?? 10;
+        const v0 = clamp(inp.value ?? Math.round((min + max) / 2), min, max);
+        const d = SCALES[inp.kind] || SCALES.sud;
+        st.value = v0;
+        let ticks = '';
+        for (let v = min; v <= max; v++) ticks += '<button type="button" class="tick" data-v="' + v + '" aria-label="' + v + '">' + v + '</button>';
+        box.innerHTML = '<div class="scale" data-kind="' + esc(inp.kind || 'sud') + '">' +
+          '<div class="scale-top"><output id="g-scale-out" class="scale-val" for="g-scale">' + v0 + '</output><span class="scale-word" id="g-scale-word"></span></div>' +
+          '<input id="g-scale" type="range" min="' + min + '" max="' + max + '" step="1" value="' + v0 + '" aria-label="' + esc(d.aria) + '">' +
+          '<div class="scale-ticks">' + ticks + '</div>' +
+          '<div class="scale-ends"><span>' + esc(d.low) + '</span><span>' + esc(d.high) + '</span></div></div>';
+        const r = $('#g-scale', box), out = $('#g-scale-out', box), word = $('#g-scale-word', box);
+        /* Bij spanning en storend volgt de zee in de band je cijfer terwijl je schuift. */
+        const seaOn = seaKind(inp.kind);
+        const upd = (user) => {
+          st.value = +r.value;
+          out.textContent = r.value;
+          word.textContent = d.word(+r.value);
+          r.style.setProperty('--fill', (((r.value - min) / (max - min)) * 100).toFixed(1) + '%');
+          $$('.tick', box).forEach((t) => t.classList.toggle('on', +t.dataset.v === +r.value));
+          if (user && seaOn) Session.sea(+r.value, true);
+        };
+        r.addEventListener('input', () => upd(true));
+        $$('.tick', box).forEach((t) => t.addEventListener('click', () => { r.value = t.dataset.v; upd(true); }));
+        upd(false);
+        break;
+      }
+      case 'text': {
+        box.innerHTML = (inp.label ? '<label class="f-label" for="g-text">' + esc(inp.label) + '</label>' : '') +
+          (inp.multiline
+            ? '<textarea id="g-text" rows="3" maxlength="' + (inp.max || 600) + '" placeholder="' + esc(inp.placeholder || '') + '"></textarea>'
+            : '<input id="g-text" type="text" autocomplete="off" maxlength="' + (inp.max || 140) + '" placeholder="' + esc(inp.placeholder || '') + '">') +
+          (inp.examples
+            ? '<div class="ex-chips"><p class="ex-chips-lead">Of tik een voorbeeld aan, en pas het aan als dat nodig is</p>' +
+              inp.examples.map((g) => '<h3>' + esc(g.group) + '</h3><div class="chips">' +
+                g.items.map((e) => '<button type="button" class="chip sm" data-ex="' + esc(e.id) + '" aria-pressed="' + (e.id === inp.exampleValue) + '">' + esc(e.label) + '</button>').join('') + '</div>').join('') + '</div>'
+            : '');
+        const f = $('#g-text', box);
+        f.value = inp.value || '';
+        st.value = f.value;
+        st.example = inp.exampleValue || null;
+        const exChips = $$('.chip[data-ex]', box);
+        f.addEventListener('input', () => {
+          st.value = f.value;
+          if (!f.value.trim()) { st.example = null; exChips.forEach((x) => x.setAttribute('aria-pressed', 'false')); }
+          validate();
+        });
+        f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !inp.multiline) { e.preventDefault(); primary(); } });
+        if (inp.examples) {
+          const all = inp.examples.reduce((acc, g) => acc.concat(g.items), []);
+          exChips.forEach((b) => b.addEventListener('click', () => {
+            const e = all.find((x) => x.id === b.dataset.ex);
+            if (!e) return;
+            f.value = e.label; st.value = e.label; st.example = e.id;
+            exChips.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+            validate();
+          }));
+        }
+        break;
+      }
+      case 'chips': {
+        const sel = new Set(inp.value || []);
+        const sync = () => {
+          const other = $('#g-other', box);
+          const arr = Array.from(sel);
+          if (other && other.value.trim()) arr.push(other.value.trim());
+          st.value = arr;
+          validate();
+        };
+        box.innerHTML = '<div class="chips" role="group">' + inp.options.map((o, idx) =>
+          '<button type="button" class="chip" aria-pressed="' + sel.has(o) + '" data-i="' + idx + '">' + esc(o) + '</button>').join('') + '</div>' +
+          (inp.other ? '<label class="f-label" for="g-other">Anders, namelijk</label><input id="g-other" type="text" maxlength="60" autocomplete="off" placeholder="' + esc(inp.otherPlaceholder || 'in je eigen woorden') + '">' : '');
+        $$('.chip', box).forEach((b) => b.addEventListener('click', () => {
+          const o = inp.options[+b.dataset.i];
+          if (inp.single) { sel.clear(); $$('.chip', box).forEach((x) => x.setAttribute('aria-pressed', 'false')); }
+          if (sel.has(o)) { sel.delete(o); b.setAttribute('aria-pressed', 'false'); } else { sel.add(o); b.setAttribute('aria-pressed', 'true'); }
+          sync();
+        }));
+        const other = $('#g-other', box);
+        if (other) other.addEventListener('input', sync);
+        sync();
+        break;
+      }
+      case 'cognition': {
+        const idx = inp.mode === 'pc' ? 1 : 0;
+        let html = '';
+        if (inp.suggest) html += '<div class="cog-suggest"><span class="f-label">' + esc(inp.suggestLabel || 'Past bij jouw negatieve gedachte') + '</span><div class="cogs"><button type="button" class="cog" data-t="' + esc(inp.suggest) + '" aria-pressed="false">' + esc(inp.suggest) + '</button></div></div>';
+        html += LISTS.cognitions.map((g) => '<div class="cog-group"><h3>' + esc(g.group) + '</h3><div class="cogs">' +
+          g.items.map((it) => '<button type="button" class="cog" data-t="' + esc(it[idx]) + '" aria-pressed="false">' + esc(it[idx]) + '</button>').join('') + '</div></div>').join('');
+        html += '<label class="f-label" for="g-own">Of in je eigen woorden</label><input id="g-own" type="text" maxlength="90" autocomplete="off" placeholder="' + (inp.mode === 'pc' ? 'bijv. Ik mag het laten rusten' : 'bijv. Ik word niet gezien') + '">';
+        box.innerHTML = html;
+        const own = $('#g-own', box);
+        const mark = (text) => $$('.cog', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === text)));
+        $$('.cog', box).forEach((b) => b.addEventListener('click', () => { own.value = ''; st.value = b.dataset.t; mark(b.dataset.t); validate(); }));
+        own.addEventListener('input', () => { st.value = own.value.trim(); mark('\u0000'); validate(); });
+        own.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); primary(); } });
+        if (inp.value) {
+          const hit = $$('.cog', box).some((b) => b.dataset.t === inp.value);
+          if (hit) mark(inp.value); else own.value = inp.value;
+          st.value = inp.value;
+        }
+        break;
+      }
+      case 'checklist': {
+        st.value = [];
+        box.innerHTML = '<div class="checks">' + inp.items.map((it) =>
+          '<label class="check" for="chk-' + it.id + '"><input type="checkbox" id="chk-' + it.id + '" value="' + it.id + '"><span>' + esc(it.label) + '</span></label>').join('') + '</div>';
+        $$('input', box).forEach((c) => c.addEventListener('change', () => { st.value = $$('input:checked', box).map((x) => x.value); }));
+        break;
+      }
+      case 'breath': {
+        box.innerHTML = '<div class="breath"><div class="breath-ring" id="g-ring"><span class="breath-word" id="g-bword">Adem rustig</span></div><p class="breath-count" id="g-bcount"></p></div>';
+        const token = st.token;
+        const ring = $('#g-ring', box), word = $('#g-bword', box), cnt = $('#g-bcount', box);
+        const n = inp.breaths || 5, bi = inp.inhale || 4, bo = inp.exhale || 6;
+        (async () => {
+          await sleep(700);
+          for (let b = 1; b <= n; b++) {
+            if (st.token !== token) return;
+            cnt.textContent = 'Ademhaling ' + b + ' van ' + n;
+            word.textContent = 'Adem in';
+            ring.style.transitionDuration = bi + 's'; ring.classList.add('in');
+            await sleep(bi * 1000);
+            if (st.token !== token) return;
+            word.textContent = 'Adem uit';
+            ring.style.transitionDuration = bo + 's'; ring.classList.remove('in');
+            await sleep(bo * 1000);
+          }
+          if (st.token !== token) return;
+          if (inp.auto) settle({ action: 'next', value: null });
+          else { word.textContent = 'Goed zo'; cnt.textContent = ''; }
+        })();
+        break;
+      }
+      case 'timer': {
+        const secs = inp.seconds || 20;
+        box.innerHTML = '<div class="timer"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="t-bg" cx="22" cy="22" r="19"/><circle class="t-fg" cx="22" cy="22" r="19" style="animation-duration:' + secs + 's"/></svg><span id="g-tleft">' + secs + '</span></div>';
+        const token = st.token, left = $('#g-tleft', box);
+        (async () => {
+          for (let s2 = secs - 1; s2 >= 0; s2--) {
+            await sleep(1000);
+            if (st.token !== token) return;
+            left.textContent = s2 > 0 ? String(s2) : '✓';
+          }
+        })();
+        break;
+      }
+      default: break;
+    }
+  }
+
+  function renderActions(s) {
+    const box = refs.actions;
+    box.innerHTML = '';
+    const acts = s.actions || [];
+    acts.forEach((a) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + (a.kind || 'ghost');
+      b.textContent = a.label;
+      b.addEventListener('click', (ev) => { if (!tapOk(ev)) return; onAction(a); });
+      box.appendChild(b);
+    });
+    box.hidden = !acts.length;
+    validate();
+  }
+  function collect() {
+    const inp = step && step.input;
+    if (!inp) return null;
+    if (inp.type === 'text' || inp.type === 'cognition') return String(st.value || '').trim();
+    return st.value;
+  }
+  function valid() {
+    const inp = step && step.input;
+    if (!inp || !inp.required) return true;
+    const v = collect();
+    return Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== '';
+  }
+  function validate() {
+    const ok = valid();
+    $$('.btn.primary', refs.actions).forEach((b) => { b.disabled = !ok; });
+  }
+  function onAction(a) {
+    if (a.kind === 'primary' && !valid()) return;
+    const inp = step && step.input;
+    if (inp && inp.type === 'scale' && seaKind(inp.kind)) {
+      if (a.kind === 'primary') Session.sea(collect()); else Session.seaRevert();
+    }
+    settle({ action: a.value, value: collect(), note: noteVal(), example: st.example || null });
+  }
+  function primary() {
+    const a = ((step && step.actions) || []).find((x) => x.kind === 'primary');
+    if (a) onAction(a);
+  }
+
+  return { mount, ask, interrupt, isWaiting: () => !!pending };
+})();
+
+const A = {
+  next: (label = 'Verder') => ({ label, value: 'next', kind: 'primary' }),
+  start: (label = 'Start') => ({ label, value: 'start', kind: 'primary' }),
+  back: () => ({ label: 'Vorige', value: 'back', kind: 'ghost' }),
+  skip: (label = 'Overslaan') => ({ label, value: 'skip', kind: 'ghost' })
+};
+
+/* Elke vraag loopt via ask(): pauze-signalen (even ademen, rustige plek) worden hier
+   afgehandeld, daarna wordt dezelfde vraag opnieuw gesteld. Afsluiten gaat door naar de flow. */
+async function ask(s) {
+  for (;;) {
+    try { return await Guide.ask(s); } catch (e) {
+      if (!(e instanceof Signal)) throw e;
+      if (e.kind === 'breathe') { await miniBreathing(); continue; }
+      if (e.kind === 'calmplace') { await miniCalmPlace(); continue; }
+      if (e.kind === 'again') continue;
+      throw e;
+    }
+  }
+}
+
+async function miniBreathing() {
+  const prev = Session.getPhase();
+  Session.phase('Pauze');
+  await ask({
+    text: ['Even pauze. Adem rustig in door je neus, en langzaam uit door je mond.', 'Je hoeft nu niets.'],
+    input: { type: 'breath', inhale: 4, exhale: 6, breaths: 6 },
+    actions: [A.next('Klaar')]
+  });
+  Session.phase(prev.name, prev.idx);
+}
+
+async function miniCalmPlace() {
+  const prev = Session.getPhase();
+  Session.phase('Pauze');
+  const cp = Store.get('calmPlace', null);
+  await ask({
+    text: cp && cp.place
+      ? ['Ga naar je rustige plek: {place}.', cp.word ? 'Zeg in gedachten {word}, en voel hoe de rust terugkomt.' : 'Voel hoe de rust terugkomt.', 'Druk op Start voor een korte, langzame set.']
+      : ['Denk aan een plek waar je je rustig voelt, echt of verzonnen. Kijk rond: wat zie je, wat hoor je?', 'Druk op Start voor een korte, langzame set.'],
+    vars: cp ? { place: cp.place, word: cp.word } : {},
+    actions: [A.start()]
+  });
+  const calm = Settings.p('calm');
+  await BLS.run({ living: true, profile: calm, cycles: Math.max(6, calm.cycles), instruction: 'Rustig. Voel je plek.', countdown: 0 });
+  Session.phase(prev.name, prev.idx);
+}

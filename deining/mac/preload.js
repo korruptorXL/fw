@@ -1,0 +1,12 @@
+// Brug tussen de pagina en de app: alleen wat nodig is.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('deiningNative', {
+  mac: process.platform === 'darwin',
+  wake: (on) => ipcRenderer.send('deining:wake', !!on),
+  // natuurlijke stemmen: geeft { sampleRate, samples } terug, of null als het niet lukt
+  tts: {
+    voices: ['pim', 'nathalie'],
+    speak: (voice, text, speed) => ipcRenderer.invoke('deining:tts', { voice: String(voice), text: String(text), speed: Number(speed) || 1 })
+  }
+});

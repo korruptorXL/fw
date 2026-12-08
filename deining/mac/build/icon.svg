@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185" ry="185"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="100" x2="0" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0a2734"/><stop offset=".62" stop-color="#1b4855"/><stop offset="1" stop-color="#44757a"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="600" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b4b56"/><stop offset=".45" stop-color="#103a45"/><stop offset="1" stop-color="#082129"/>
+    </linearGradient>
+    <radialGradient id="after" cx="512" cy="600" r="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffc996" stop-opacity=".42"/><stop offset=".38" stop-color="#ffbe8c" stop-opacity=".13"/><stop offset="1" stop-color="#ffbe8c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="512" cy="600" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd7a6" stop-opacity=".75"/><stop offset=".4" stop-color="#ffd7a6" stop-opacity=".22"/><stop offset="1" stop-color="#ffd7a6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb" cx="512" cy="600" r="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#fff0dc"/><stop offset=".72" stop-color="#ffd7a6"/><stop offset="1" stop-color="#ffd7a6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".22"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".32"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)"><rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="#0d2b33"/></g>
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="500" fill="url(#sky)"/>
+    <rect x="100" y="100" width="824" height="500" fill="url(#after)"/>
+    <rect x="100" y="600" width="824" height="324" fill="url(#sea)"/>
+    <g stroke="#d6ece8" stroke-linecap="round">
+      <path d="M180 640h70M300 652h44M640 646h90M780 660h56M150 700h96M330 716h60M700 724h110M470 770h40M220 800h120M620 812h140M380 860h90M760 880h70" stroke-opacity=".12" stroke-width="5"/>
+    </g>
+    <g fill="#ffd7a6">
+      <rect x="452" y="626" width="120" height="7" rx="3.5" opacity=".62"/>
+      <rect x="466" y="648" width="92" height="7" rx="3.5" opacity=".5"/>
+      <rect x="440" y="672" width="144" height="6" rx="3" opacity=".38"/>
+      <rect x="474" y="698" width="76" height="6" rx="3" opacity=".32"/>
+      <rect x="456" y="726" width="112" height="5" rx="2.5" opacity=".24"/>
+      <rect x="482" y="756" width="60" height="5" rx="2.5" opacity=".18"/>
+      <rect x="466" y="790" width="92" height="4" rx="2" opacity=".12"/>
+      <rect x="488" y="826" width="48" height="4" rx="2" opacity=".08"/>
+    </g>
+    <rect x="100" y="598.5" width="824" height="3" fill="#ffe6cd" opacity=".5"/>
+    <circle cx="512" cy="600" r="210" fill="url(#halo)"/>
+    <circle cx="352" cy="600" r="26" fill="#ffd7a6" opacity=".16"/>
+    <circle cx="414" cy="600" r="34" fill="#ffd7a6" opacity=".26"/>
+    <circle cx="512" cy="600" r="82" fill="url(#orb)"/>
+    <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+Natuurlijke stemmen in Deining
+==============================
+
+Deining kan voorlezen met twee natuurlijke stemmen die helemaal op de Mac zelf draaien.
+Er gaat daarbij niets naar internet.
+
+Stemmen
+- Pim (nl_NL-pim-medium): Piper-stem, getraind op een vrije dataset (CC0) van OHF-Voice,
+  https://github.com/OHF-Voice/voice-datasets. Zie pim/MODEL_CARD.txt.
+- Nathalie (nl_BE-nathalie-medium): Piper-stem, getraind op een vrije dataset (CC0),
+  https://github.com/rhasspy/dataset-voice-nathalie. Zie nathalie/MODEL_CARD.txt.
+
+Onderdelen
+- Deining-stem (stem.js in de app): het hulpprogramma dat tekst omzet in spraak. Het draait als
+  apart proces en wisselt alleen berichten uit met de app (tekst erin, geluid eruit).
+  Licentie: GPL-3.0-or-later.
+- sherpa-onnx 1.13.8 (Apache-2.0), https://github.com/k2-fsa/sherpa-onnx.
+  Zie sherpa-onnx-Apache-2.0.txt.
+- espeak-ng (GPL-3.0-or-later), https://github.com/espeak-ng/espeak-ng, ingebouwd in sherpa-onnx
+  en gebruikt voor de Nederlandse uitspraak; de map espeak-ng-data bevat alleen de Nederlandse
+  en Engelse woordenlijst. Zie espeak-ng-GPL-3.0.txt. De broncode staat op de genoemde adressen.
+- ONNX Runtime (MIT), https://github.com/microsoft/onnxruntime. Zie onnxruntime-MIT.txt.

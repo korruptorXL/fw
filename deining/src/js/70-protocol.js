@@ -1,0 +1,979 @@
+/* ---------- Module 2: een klein voorval verwerken (zelf-EMDR) ----------
+   Volgt de fasen van het standaardprotocol (Shapiro; De Jongh & Ten Broeke):
+   check en voorbereiding, doelwit (beeld, negatieve en helpende gedachte, geloofwaardigheid,
+   gevoel, spanning, lichaam), desensitisatie, installatie, lichaamsscan, afsluiting en
+   terugblik bij de volgende keer. De flashforward-variant volgt Logie & De Jongh (2014):
+   je verwerkt het ergste toekomstbeeld in plaats van een herinnering. */
+
+const PH = ['Check', 'Voorbereiding', 'Doelwit', 'Verwerken', 'Versterken', 'Lichaam', 'Afronden'];
+const phase = (i) => Session.phase(PH[i], i);
+
+function saveDraft(s) { Store.set('draft', s); }
+function clearDraft() { Store.remove('draft'); }
+function pairPC(nc) {
+  for (const g of LISTS.cognitions) for (const it of g.items) if (it[0] === nc) return it[1];
+  return '';
+}
+function exOf(s) { return s.example ? exampleById(s.example) : null; }
+function summarize(s) {
+  return {
+    id: s.id, kind: 'emdr', type: s.type, label: s.label, image: s.image, nc: s.nc, pc: s.pc,
+    emotions: s.emotions, body: s.body, sudStart: s.sudStart, sudEnd: s.sudEnd ?? s.sudNow,
+    vocStart: s.vocStart, vocEnd: s.vocEnd ?? s.vocNow, sets: s.sets, notes: s.notes, status: s.status,
+    startedAt: s.startedAt, endedAt: s.endedAt, ff: s.ffChain, referral: !!s.referral, ecological: !!s.ecological,
+    future: s.future || null, tensionEnd: s.tensionEnd ?? null
+  };
+}
+function finishSession(s, status) {
+  s.status = status;
+  s.endedAt = Date.now();
+  Journal.add(summarize(s));
+  clearDraft();
+}
+function procProfile(s) {
+  const p = Object.assign({}, Settings.p('process'));
+  if (s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
+  if (s.heavier) { p.bpm = clamp(p.bpm + 40, 60, 220); p.soundOn = true; if (p.sound === 'sweep') p.sound = 'click'; }
+  return p;
+}
+function calmProfile(s) {
+  const p = Object.assign({}, Settings.p('calm'));
+  if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
+  return p;
+}
+/* Versterken (de helpende gedachte en het toekomstbeeld): hetzelfde licht als bij verwerken, maar ongeveer
+   half zo snel en kort. Snelle sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte
+   of een fijn beeld vager. Verwerken gaat dus snel, versterken langzaam. */
+const INSTALL_CYCLES = 10;
+function installProfile(s) {
+  const p = Object.assign({}, Settings.p('process'));
+  if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
+  p.bpm = clamp(Math.round(p.bpm / 2), 48, 72);
+  p.cycles = Math.min(p.cycles, INSTALL_CYCLES);
+  return p;
+}
+const slowSet = (s) => ({ profile: installProfile(s), tag: 'langzaam' });
+async function runSet(s, instruction, opts = {}) {
+  const p = opts.profile || procProfile(s);
+  s.sets++;
+  const res = await BLS.run({
+    profile: p, cycles: opts.cycles || p.cycles, instruction: instruction || followText(p),
+    meta: 'Set ' + s.sets + (opts.tag ? ', ' + opts.tag : s.heavier && !opts.profile ? ', zwaarder' : ''), countdown: opts.countdown
+  });
+  saveDraft(s);
+  return res;
+}
+
+async function runProtocol(opts = {}) {
+  Session.open({ kind: 'emdr', title: 'Een klein voorval verwerken' });
+  const s = {
+    id: uid(), startedAt: Date.now(), type: null, label: '', image: '', nc: '', pc: '', emotions: [], body: [],
+    sudStart: null, sudNow: null, sudEnd: null, sudHistory: [], vocStart: null, vocNow: null, vocEnd: null,
+    sets: 0, notes: [], status: 'bezig', heavier: false, audioOnly: false, ffChain: [], warned45: false, warned65: false
+  };
+  let redirect = null;
+  try {
+    redirect = await flow(s, opts);
+  } catch (e) {
+    if (e instanceof Signal) {
+      if (e.kind === 'close-careful') await careful(s);
+      else if (e.kind === 'exit') { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); }
+    } else {
+      console.error(e);
+      try { if (s.sudStart != null) finishSession(s, 'gestopt'); } catch (e2) { /* niets */ }
+    }
+  }
+  /* Na afronden: even een rustig slotbeeld (zonsopgang, of nacht na zorgvuldig afsluiten). */
+  if (s.outro) {
+    try { await Outro.play({ mode: s.outro, line: outroLine(s.outro === 'night' ? 'night' : 'emdr'), storm: seaStorm() }); } catch (e) { console.error(e); }
+  }
+  Session.end();
+  App.go(redirect === 'calm' ? 'calm' : 'home');
+  Outro.leave();
+}
+
+async function careful(s) {
+  try { await closeIncomplete(s, {}); } catch (e) {
+    if (e instanceof Signal) { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); } else console.error(e);
+  }
+}
+
+async function flow(s, opts = {}) {
+  phase(0);
+  if (!Store.get('introSeen', false)) {
+    await ask({
+      title: 'Een klein voorval verwerken',
+      text: ['Hier verwerk je een klein, afgebakend voorval met een zelfhulpversie van het EMDR-protocol. Denk aan een cliënt die boos werd na je advies, of een ruzie thuis over iets kleins.', 'Ik stel je vragen, geef instructies en kijk tussen de sets met je mee. Jij bepaalt het tempo.', 'Reken op 20 tot 45 minuten.'],
+      actions: [A.next()]
+    });
+  }
+  const draft = Store.get('draft', null);
+  if (draft && draft.status === 'bezig' && draft.id !== s.id) { await closeDraft(draft); s.justClosed = true; }
+  const cont = await reevaluate(s);
+  if (cont === 'stop') return null;
+  const sc = await screening(s);
+  if (sc !== 'ok') return sc === 'calm' ? 'calm' : null;
+  const tn = await tension(s);
+  if (tn !== 'ok') return tn === 'calm' ? 'calm' : null;
+  await preparation(s);
+  phase(2);
+  const as = cont && cont.continue ? await reassess(s, cont.prev) : await assess(s, opts.example);
+  if (as !== 'ok') return as === 'calm' ? 'calm' : null;
+  saveDraft(s);
+  let loops = 0;
+  for (;;) {
+    const d = await desensitize(s, loops > 0);
+    if (d === 'close' || d === 'close-referral') { await closeIncomplete(s, { referral: d === 'close-referral' }); return null; }
+    if (s.type === 'flashforward' && !s.pc) { const w = await ffWantPC(s); if (!w) break; }
+    const i = await install(s);
+    if (i === 'back' && loops < 3) { loops++; continue; }
+    break;
+  }
+  await bodyScan(s);
+  await futureTemplate(s);
+  await closeComplete(s);
+  return null;
+}
+
+/* Fase 8 van de vorige keer: hoe staat het ervoor? */
+async function reevaluate(s) {
+  const prev = Journal.lastEmdr();
+  if (!prev || prev.reeval != null) return null;
+  if (Date.now() - (prev.endedAt || prev.startedAt) > 60 * 86400000) return null;
+  phase(0);
+  const incomplete = prev.status !== 'afgerond';
+  const r = await ask({
+    title: 'Terugblik',
+    text: [s.justClosed ? '' : 'Welkom terug.', incomplete ? 'Vorige keer, op {date}, werkte je aan {label}. Dat was nog niet helemaal klaar.' : 'Vorige keer, op {date}, werkte je aan {label}.', 'Denk daar nu even aan. Hoe storend is het nu, van 0 tot 10?'],
+    vars: { date: fmtDay(prev.startedAt), label: prev.label || 'een voorval' },
+    input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: prev.sudEnd ?? 5 },
+    actions: [A.skip(), A.next()]
+  });
+  if (r.action === 'skip') { Journal.update(prev.id, { reeval: -1 }); return null; }
+  Journal.update(prev.id, { reeval: r.value, reevalAt: Date.now() });
+  if (r.value <= 1) {
+    const c = await ask({
+      text: [r.value === 0 ? 'Fijn, het is neutraal gebleven.' : 'Fijn, het is rustig gebleven.', 'Wil je nu aan iets nieuws werken?'],
+      input: { type: 'choices', options: [{ value: 'new', label: 'Ja, aan iets nieuws' }, { value: 'stop', label: 'Nee, nu niet' }] }
+    });
+    return c.value === 'stop' ? 'stop' : null;
+  }
+  const c = await ask({
+    text: [prev.sudEnd != null && r.value > prev.sudEnd ? 'Het is iets meer geworden dan aan het eind van de vorige keer. Dat komt voor.' : 'Er zit nog wat.', 'Wil je daar nu mee verder?'],
+    input: { type: 'choices', options: [{ value: 'cont', label: 'Ja, verder met dit voorval' }, { value: 'new', label: 'Nee, aan iets anders werken' }, { value: 'stop', label: 'Nu even niet' }] }
+  });
+  if (c.value === 'stop') return 'stop';
+  if (c.value === 'cont') return { continue: true, prev: Object.assign({}, prev, { sudNowReeval: r.value }) };
+  return null;
+}
+
+async function closeDraft(d) {
+  phase(0);
+  Session.light(0, 0.6);
+  await ask({
+    title: 'Eerst even afronden',
+    text: ['Je vorige sessie, van {date}, is niet afgesloten.', 'Laten we die eerst kort afronden, voordat je verdergaat.'],
+    vars: { date: fmtDay(d.startedAt) }, actions: [A.next()]
+  });
+  await ask({ text: T.container, input: { type: 'timer', seconds: 20 }, actions: [A.next()] });
+  d.status = 'niet afgerond';
+  d.endedAt = d.endedAt || Date.now();
+  Journal.add(summarize(d));
+  clearDraft();
+  Session.light(0, 0);
+}
+
+async function screening(s) {
+  phase(0);
+  const r = await ask({
+    title: 'Is dit nu iets voor jou?',
+    text: ['Eerst even checken of zelf verwerken nu verstandig is. Vink aan wat voor jou klopt. Klopt niets, ga dan gewoon verder.'],
+    input: { type: 'checklist', items: LISTS.screen },
+    actions: [A.next()]
+  });
+  const c = new Set(r.value || []);
+  if (c.has('suicide')) {
+    const r2 = await ask({
+      title: 'Je hoeft dit niet alleen te doen',
+      text: ['Fijn dat je dit eerlijk aangeeft.', 'Met gedachten aan de dood is zelf verwerken niet de goede weg. Praat erover, liefst vandaag nog.'],
+      box: { tone: 'crisis', html: CRISIS_HTML },
+      actions: [{ label: 'Tot rust komen', value: 'calm', kind: 'ghost' }, A.next('Naar het begin')]
+    });
+    return r2.action === 'calm' ? 'calm' : 'stop';
+  }
+  if (c.has('ptss') || c.has('trauma') || c.has('psych')) {
+    const r2 = await ask({
+      title: 'Hier hoort begeleiding bij',
+      text: ['Dan is zelf verwerken niet verstandig. Bij wat je aanvinkte, hoort de begeleiding van een therapeut.', 'Je huisarts of praktijkondersteuner ggz kan je verwijzen. Een EMDR-therapeut vind je ook in het register op emdr.nl.', 'Wil je nu wel tot rust komen? Dat kan met de rustige oefeningen.'],
+      actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+    });
+    return r2.action === 'calm' ? 'calm' : 'stop';
+  }
+  if (c.has('middelen')) {
+    const r2 = await ask({
+      title: 'Kies een ander moment',
+      text: ['Verwerken werkt niet goed onder invloed, en het kan heftiger uitpakken.', 'Merk je dat je veel gebruikt? Je huisarts kan met je meedenken.'],
+      actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+    });
+    return r2.action === 'calm' ? 'calm' : 'stop';
+  }
+  if (c.has('behandeling')) {
+    const r2 = await ask({
+      text: ['Je bent in behandeling. Overleg dan eerst met je behandelaar of zelf-EMDR voor jou verstandig is.'],
+      input: { type: 'choices', options: [{ value: 'ok', label: 'Mijn behandelaar vindt het goed' }, { value: 'stop', label: 'Dan stop ik nu' }] }
+    });
+    if (r2.value === 'stop') return 'stop';
+  }
+  if (c.has('lichaam')) {
+    const r2 = await ask({
+      text: ['Overleg dan eerst met je arts. De rustige oefeningen kun je wel gewoon doen.'],
+      input: { type: 'choices', options: [{ value: 'ok', label: 'Ik heb overlegd, het mag' }, { value: 'calm', label: 'Liever een rustige oefening' }, { value: 'stop', label: 'Dan stop ik nu' }] }
+    });
+    if (r2.value !== 'ok') return r2.value;
+  }
+  if (c.has('licht')) {
+    const r2 = await ask({
+      text: ['Gebruik dan de stand zonder beeld: alleen tonen, met je ogen dicht. Dat werkt ook.'],
+      input: { type: 'choices', options: [{ value: 'audio', label: 'Alleen geluid gebruiken, en verder' }, { value: 'stop', label: 'Stoppen' }] }
+    });
+    if (r2.value === 'stop') return 'stop';
+    s.audioOnly = true;
+  }
+  const pr = await ask({
+    text: ['Ben je op een plek waar je 30 tot 45 minuten ongestoord bent? En hoef je daarna niet meteen te rijden?'],
+    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nee, nu niet' }] }
+  });
+  if (pr.value === 'no') {
+    const r3 = await ask({
+      text: ['Kies dan een beter moment. Je kunt nu wel even tot rust komen.'],
+      actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+    });
+    return r3.action === 'calm' ? 'calm' : 'stop';
+  }
+  return 'ok';
+}
+
+async function tension(s) {
+  const r = await ask({
+    text: ['Hoe gespannen ben je op dit moment, los van het voorval?'],
+    input: { type: 'scale', kind: 'stress', min: 0, max: 10, value: 4 }, actions: [A.next()]
+  });
+  s.tension = r.value;
+  if (r.value >= 8) {
+    const acts = [{ label: 'Tot rust komen', value: 'calm', kind: 'primary' }];
+    if (r.value === 8) acts.unshift({ label: 'Toch doorgaan', value: 'go', kind: 'ghost' });
+    const r2 = await ask({ text: ['Je bent nu erg gespannen. Verwerken lukt beter als je eerst wat rustiger bent.', 'Doe eerst een rustige oefening. Daarna kun je altijd terugkomen.'], actions: acts });
+    if (r2.action === 'calm') return 'calm';
+  }
+  return 'ok';
+}
+
+async function explain() {
+  await ask({ title: 'Zo werkt het', text: T.explain1, actions: [A.next()] });
+  await ask({ title: 'Kijken vanuit de trein', text: T.explain2, actions: [A.next('Duidelijk')] });
+}
+
+async function preparation(s) {
+  phase(1);
+  if (!Store.get('introSeen', false)) { await explain(); Store.set('introSeen', true); }
+  else {
+    const r = await ask({
+      text: ['Je weet hoe het gaat: het voorval voor je halen, het licht volgen, en daarna vertel je wat je merkt.', 'Er is geen goed of fout, en stoppen kan altijd.'],
+      actions: [{ label: 'Uitleg nog eens', value: 'again', kind: 'ghost' }, A.next()]
+    });
+    if (r.action === 'again') await explain();
+  }
+  const cp = Store.get('calmPlace', null);
+  if (cp && cp.place) {
+    await ask({
+      text: ['Je rustige plek is {place}' + (cp.word ? ', met het woord {word}.' : '.'), 'Die gebruiken we als het even te veel wordt, en aan het eind.'],
+      vars: { place: cp.place, word: cp.word }, actions: [A.next()]
+    });
+  } else {
+    const r = await ask({
+      text: ['Een rustige plek in gedachten is handig als het even te veel wordt. Wil je er nu kort een maken?'],
+      input: { type: 'choices', options: [{ value: 'make', label: 'Ja, kort', hint: 'ongeveer 2 minuten' }, { value: 'skip', label: 'Nee, ik weet hoe ik tot rust kom' }] }
+    });
+    if (r.value === 'make') await quickCalmPlace(s);
+  }
+  if (!Store.get('testDone', false)) { await testStim(s); Store.set('testDone', true); }
+  else {
+    const r = await ask({
+      text: ['Wil je de stimulatie eerst even testen?'],
+      input: { type: 'choices', options: [{ value: 'no', label: 'Nee, ik ben er klaar voor' }, { value: 'yes', label: 'Ja, even testen' }] }
+    });
+    if (r.value === 'yes') await testStim(s);
+  }
+}
+
+async function quickCalmPlace(s) {
+  const pl = await ask({
+    text: ['Denk aan een plek waar je je rustig voelt, echt of verzonnen. Liever geen plek met andere mensen of nare herinneringen.', 'Welke plek is het?'],
+    input: { type: 'text', placeholder: 'bijv. een bankje aan het water', required: true }, actions: [A.next()]
+  });
+  await ask({ text: ['Ga er in gedachten naartoe. Wat zie je, wat hoor je, wat voel je?', 'Druk op Start voor een korte, langzame set.'], actions: [A.start()] });
+  const calm = calmProfile(s);
+  await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Blijf bij je plek.', countdown: 0 });
+  const r = await ask({ text: ['Voelt het prettig?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Niet echt' }] } });
+  if (r.value === 'no') {
+    await ask({ text: ['Geen probleem. Als het straks even te veel wordt, gebruiken we de ademhaling.'], actions: [A.next()] });
+    return;
+  }
+  const w = await ask({ text: ['Welk woord past bij je plek?'], input: { type: 'text', placeholder: 'bijv. water' }, actions: [A.skip(), A.next()] });
+  Store.set('calmPlace', { place: pl.value, word: w.action === 'skip' ? '' : w.value || '', at: Date.now() });
+}
+
+async function testStim(s) {
+  for (let i = 0; i < 4; i++) {
+    const p = procProfile(s);
+    const r = await ask({
+      text: i === 0
+        ? ['Laten we de stimulatie even testen.', 'Kies een tempo dat stevig is, maar prettig: je moet het licht nog net goed kunnen volgen. Gebruik je geluid, zet dan een koptelefoon op.']
+        : ['Nog een keer testen, op ' + p.bpm + ' tikken per minuut.'],
+      actions: [A.skip(), A.start('Test')]
+    });
+    if (r.action === 'skip') return;
+    await BLS.run({ profile: p, cycles: 6, instruction: followText(p), meta: 'Test', countdown: 0 });
+    const f = await ask({ text: ['Hoe was dat?'], input: { type: 'choices', options: [{ value: 'ok', label: 'Prettig zo' }, { value: 'fast', label: 'Te snel' }, { value: 'slow', label: 'Te langzaam' }] } });
+    if (f.value === 'ok') return;
+    const proc = Settings.p('process');
+    proc.bpm = clamp(proc.bpm + (f.value === 'fast' ? -16 : 16), 40, 220);
+    Settings.save();
+  }
+}
+
+async function runSteps(steps) {
+  let i = 0;
+  while (i < steps.length) {
+    const r = await steps[i]();
+    if (r && typeof r === 'object' && r.goto != null) { i = r.goto; continue; }
+    if (r === 'back') { if (i === 0) return 'back'; i -= 1; continue; }
+    if (r === 'stop' || r === 'calm') return r;
+    i++;
+  }
+  return 'ok';
+}
+
+async function assess(s, exampleId) {
+  phase(2);
+  let ex = exampleId ? exampleById(exampleId) : null;
+  for (;;) {
+    if (ex) {
+      s.type = ex.worst ? 'flashforward' : 'herinnering';
+      s.example = ex.id;
+      s.label = ex.label;
+      ex = null;
+    } else {
+      const before = s.type;
+      await chooseType(s);
+      if (before && before !== s.type) { s.label = ''; s.example = null; s.image = ''; s.ffChain = []; }
+    }
+    const r = s.type === 'herinnering' ? await assessMemory(s) : await assessFlash(s);
+    if (r !== 'back') return r;
+  }
+}
+
+async function chooseType(s) {
+  {
+    for (;;) {
+      const t = await ask({
+        text: ['Waar wil je aan werken?'],
+        input: { type: 'choices', options: [
+          { value: 'herinnering', label: 'Iets wat gebeurd is', hint: 'een vervelend gesprek, een conflict, een gênant moment' },
+          { value: 'flashforward', label: 'Iets waar ik tegen opzie', hint: 'flashforward: we werken met het ergste wat je voor je ziet' }
+        ] },
+        actions: [{ label: 'Bekijk voorbeelden', value: 'examples', kind: 'ghost' }]
+      });
+      if (t.action === 'examples') {
+        await Sheet.open({ title: 'Waar is het voor?', html: examplesSheetHtml(), options: [{ label: 'Terug', value: null, kind: 'primary' }] });
+        continue;
+      }
+      s.type = t.value;
+      break;
+    }
+  }
+}
+
+async function sudStep(s, imageIdx) {
+  const r = await ask({
+    text: ['Hoe storend voelt het nu, van 0 tot 10?', '0 is neutraal, 10 is het ergste wat je je kunt voorstellen.'],
+    input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: s.sudStart ?? 5 }, actions: [A.back(), A.next()]
+  });
+  if (r.action === 'back') return 'back';
+  const v = r.value;
+  if (v <= 1) {
+    const c = await ask({
+      text: ['Het voelt al vrij neutraal. Dan valt er weinig te verwerken.', 'Wil je een ander moment kiezen, of toch doorgaan?'],
+      input: { type: 'choices', options: [{ value: 'other', label: 'Een ander moment kiezen' }, { value: 'go', label: 'Toch doorgaan' }, { value: 'stop', label: 'Stoppen' }] }
+    });
+    if (c.value === 'stop') return 'stop';
+    if (c.value === 'other') return imageIdx != null ? { goto: imageIdx } : 'back';
+  }
+  if (v >= 8) {
+    const opts = v === 8
+      ? [{ value: 'calm', label: 'Eerst tot rust komen' }, { value: 'go', label: 'Het is echt iets kleins, ik wil verder' }]
+      : [{ value: 'calm', label: 'Eerst tot rust komen' }, { value: 'stop', label: 'Stoppen' }];
+    const c = await ask({
+      text: ['Dat is veel voor een klein voorval.', v === 8
+        ? 'Het is verstandig om eerst tot rust te komen. Blijft het zo heftig, kijk er dan samen met een therapeut naar.'
+        : 'Bij zo veel spanning is zelf verwerken niet verstandig. Kom eerst tot rust. Blijft het zo heftig, kijk er dan samen met een therapeut naar.'],
+      input: { type: 'choices', options: opts }
+    });
+    if (c.value === 'calm') return 'calm';
+    if (c.value === 'stop') return 'stop';
+  }
+  s.sudStart = v;
+  s.sudNow = v;
+  s.sudHistory = [{ t: Date.now(), v }];
+  return 'next';
+}
+
+async function bodyStep(s) {
+  const r = await ask({ text: ['Waar voel je het in je lichaam?'], input: { type: 'chips', options: LISTS.body, value: s.body }, actions: [A.back(), A.next()] });
+  if (r.action !== 'back') s.body = r.value || [];
+  return r.action;
+}
+
+async function emotionStep(s, ff) {
+  const r = await ask({
+    text: [s.nc ? (ff ? 'Welke gevoelens komen op als je aan dat beeld denkt, en aan de woorden {nc}?' : 'Welke gevoelens komen op als je aan het beeld denkt, en aan de woorden {nc}?') : 'Welke gevoelens komen op als je aan dat beeld denkt?'],
+    vars: { nc: s.nc }, input: { type: 'chips', options: LISTS.emotions, other: true, value: s.emotions }, actions: [A.back(), A.next()]
+  });
+  if (r.action !== 'back') s.emotions = r.value || [];
+  return r.action;
+}
+
+async function assessMemory(s) {
+  const steps = [
+    async () => {
+      const r = await ask({
+        text: ['Waar gaat het over? Beschrijf het in een paar woorden.', 'Je hoeft niet alles te vertellen. Het blijft op dit apparaat.'],
+        input: { type: 'text', placeholder: 'bijv. gesprek met een boze patiënt', value: s.label, required: true,
+          examples: [{ group: 'Op het werk', items: EXAMPLES.werk }, { group: 'Thuis en daarbuiten', items: EXAMPLES.thuis }], exampleValue: s.example },
+        actions: [A.back(), A.next()]
+      });
+      if (r.action === 'back') return 'back';
+      s.label = r.value;
+      s.example = r.example || null;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Is het één afgebakend voorval, van de laatste tijd?'],
+        input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'pattern', label: 'Het speelt al lang, of het gebeurt vaak' }] }, actions: [A.back()]
+      });
+      if (r.action === 'back') return 'back';
+      if (r.value === 'pattern') {
+        const p = await ask({
+          text: ['Kies dan één concreet moment: het moment dat nu het naarst voelt.', 'Lukt dat niet, of gaat het om iets wat je al heel lang achtervolgt? Dan is het meer dan een klein voorval. Een therapeut kan je daarbij helpen.'],
+          input: { type: 'choices', options: [{ value: 'one', label: 'Ik kies één moment' }, { value: 'stop', label: 'Dan stop ik nu' }] }
+        });
+        if (p.value === 'stop') return 'stop';
+      }
+      return 'next';
+    },
+    async () => {
+      const r = await ask({
+        text: ['Als je eraan terugdenkt: welk moment is nu het naarst?', 'Het beeld waarbij je het meeste voelt, alsof het een foto is.'],
+        input: { type: 'text', placeholder: exOf(s) && exOf(s).image ? 'bijv. ' + exOf(s).image : 'bijv. het moment dat er tegen me werd geschreeuwd', value: s.image }, actions: [A.back(), A.next()]
+      });
+      if (r.action !== 'back') s.image = r.value;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Kijk naar dat beeld. Welke negatieve gedachte over jezelf hoort erbij?', 'Het gaat om wat je nú over jezelf gelooft als je eraan denkt. Niet om wat je van de ander vindt.'],
+        input: { type: 'cognition', mode: 'nc', value: s.nc, required: true, suggest: exOf(s) ? exOf(s).nc : '', suggestLabel: 'Past vaak bij dit voorval' }, actions: [A.back(), A.next()]
+      });
+      if (r.action !== 'back') s.nc = r.value;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Wat zou je liever over jezelf willen geloven, als je aan dat moment denkt?'],
+        input: { type: 'cognition', mode: 'pc', suggest: pairPC(s.nc), value: s.pc, required: true }, actions: [A.back(), A.next()]
+      });
+      if (r.action !== 'back') s.pc = r.value;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Denk aan het beeld, en zeg in gedachten: {pc}.', 'Hoe waar voelt dat nu? Op je gevoel, niet met je verstand.'],
+        vars: { pc: s.pc }, input: { type: 'scale', kind: 'voc', min: 1, max: 7, value: s.vocStart ?? 3 }, actions: [A.back(), A.next()]
+      });
+      if (r.action !== 'back') { s.vocStart = r.value; s.vocNow = r.value; }
+      return r.action;
+    },
+    async () => emotionStep(s, false),
+    async () => sudStep(s, 2),
+    async () => bodyStep(s)
+  ];
+  return runSteps(steps);
+}
+
+async function assessFlash(s) {
+  const steps = [
+    async () => {
+      const r = await ask({
+        text: ['Waar zie je tegen op? Beschrijf het in een paar woorden.'],
+        input: { type: 'text', placeholder: 'bijv. het gesprek met mijn leidinggevende maandag', value: s.label, required: true,
+          examples: [{ group: 'Bijvoorbeeld', items: EXAMPLES.flash }], exampleValue: s.example },
+        actions: [A.back(), A.next()]
+      });
+      if (r.action === 'back') return 'back';
+      s.label = r.value;
+      s.example = r.example || null;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Stel je voor dat het misgaat. Wat is het ergste dat er zou kunnen gebeuren?'],
+        input: { type: 'text', placeholder: exOf(s) && exOf(s).worst ? 'bijv. ' + exOf(s).worst : 'bijv. dat ik dichtklap en niets meer kan zeggen', value: s.ffChain[0] || '', required: true }, actions: [A.back(), A.next()]
+      });
+      if (r.action === 'back') return 'back';
+      s.ffChain = [r.value];
+      return 'next';
+    },
+    async () => {
+      s.ffChain = s.ffChain.slice(0, 1);
+      for (let d = 0; d < 2; d++) {
+        const r = await ask({
+          text: [d === 0 ? 'En als dat gebeurt: wat zou daar dan het ergste aan zijn?' : 'En wat zou daar dan weer het ergste aan zijn?'],
+          input: { type: 'text', placeholder: d === 0 ? 'bijv. dat iedereen ziet dat ik het niet kan' : 'bijv. dat ik mijn baan kwijtraak' },
+          actions: [{ label: 'Dit is het ergste', value: 'done', kind: 'ghost' }, A.next()]
+        });
+        if (r.action === 'done' || !r.value) break;
+        s.ffChain.push(r.value);
+      }
+      return 'next';
+    },
+    async () => {
+      const worst = s.ffChain[s.ffChain.length - 1] || '';
+      const r = await ask({
+        text: ['Het ergste is dus: {worst}.', 'Maak daar één beeld van: het allerergste moment, alsof het een foto is. Wat zie je?'],
+        vars: { worst }, input: { type: 'text', placeholder: 'bijv. ik sta te stotteren en iedereen kijkt', value: s.image }, actions: [A.back(), A.next()]
+      });
+      if (r.action !== 'back') s.image = r.value || worst;
+      return r.action;
+    },
+    async () => {
+      const r = await ask({
+        text: ['Welke negatieve gedachte over jezelf hoort bij dat beeld?', 'Weet je het niet, sla het dan gerust over.'],
+        input: { type: 'cognition', mode: 'nc', value: s.nc, suggest: exOf(s) ? exOf(s).nc : '', suggestLabel: 'Past vaak bij dit voorval' }, actions: [A.back(), A.skip(), A.next()]
+      });
+      if (r.action === 'back') return 'back';
+      s.nc = r.action === 'skip' ? '' : r.value;
+      return 'next';
+    },
+    async () => emotionStep(s, true),
+    async () => sudStep(s, 3),
+    async () => bodyStep(s)
+  ];
+  return runSteps(steps);
+}
+
+async function reassess(s, prev) {
+  Object.assign(s, {
+    type: prev.type || 'herinnering', label: prev.label, image: prev.image || '', nc: prev.nc || '', pc: prev.pc || '',
+    emotions: prev.emotions || [], body: prev.body || [], continuedFrom: prev.id, ffChain: prev.ff || []
+  });
+  const r = await ask({
+    text: ['We gaan verder met {label}.', s.image ? 'Je beeld was: {image}.' : '', s.nc ? 'De negatieve gedachte: {nc}.' : '', 'Klopt dat nog?'].filter(Boolean),
+    vars: { label: s.label, image: s.image, nc: s.nc },
+    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, dat klopt' }, { value: 'redo', label: 'Ik wil het opnieuw invullen' }] }
+  });
+  if (r.value === 'redo') {
+    const again = s.type === 'flashforward' ? await assessFlash(s) : await assessMemory(s);
+    return again === 'back' ? reassess(s, prev) : again;
+  }
+  s.sudStart = prev.sudNowReeval;
+  s.sudNow = s.sudStart;
+  s.sudHistory = [{ t: Date.now(), v: s.sudStart }];
+  if (s.sudStart >= 9) {
+    const c = await ask({
+      text: ['Het is nu heel heftig. Kom eerst tot rust. Blijft het zo heftig, kijk er dan samen met een therapeut naar.'],
+      actions: [{ label: 'Stoppen', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+    });
+    return c.action;
+  }
+  if (s.pc) {
+    const v = await askVoc(s);
+    s.vocStart = v;
+  }
+  return 'ok';
+}
+
+async function timeCheck(s) {
+  const min = Math.round((Date.now() - s.startedAt) / 60000);
+  if (min >= 65 && !s.warned65) {
+    s.warned65 = true;
+    const r = await ask({ text: T.time65, actions: [{ label: 'Nog één set', value: 'go', kind: 'ghost' }, { label: 'Afsluiten', value: 'close', kind: 'primary' }] });
+    return r.action === 'close' ? 'close' : 'ok';
+  }
+  if (min >= 45 && !s.warned45) {
+    s.warned45 = true;
+    const r = await ask({
+      text: T.time45.map((x) => x.replace('{min}', String(min))),
+      actions: [{ label: 'Nog even doorgaan', value: 'go', kind: 'ghost' }, { label: 'Afsluiten voor nu', value: 'close', kind: 'primary' }]
+    });
+    return r.action === 'close' ? 'close' : 'ok';
+  }
+  return 'ok';
+}
+
+async function desensitize(s, resumed) {
+  phase(3);
+  const body = (s.body || []).filter((b) => b !== 'Weet ik niet').join(', ').toLowerCase();
+  const vars = { image: s.image, nc: s.nc, body, label: s.label };
+  const intro = [resumed ? 'Er kwam nog iets op. Laten we daar weer mee verder gaan.' : 'We gaan nu verwerken.'];
+  if (s.type === 'flashforward') intro.push(s.image ? 'Breng het ergste beeld voor je: {image}.' : 'Breng het ergste beeld voor je.');
+  else intro.push(s.image ? 'Breng het beeld voor je: {image}.' : 'Breng het voorval voor je: {label}.');
+  if (s.nc) intro.push('Zeg in gedachten: {nc}.');
+  if (body) intro.push('En voel waar het zit: {body}.');
+  intro.push('Druk op Start als je het voelt. Laat dan komen wat komt.');
+  await ask({ text: intro, vars, actions: [A.start()] });
+  let instruction = followText(procProfile(s));
+  let calmStreak = 0, sameStreak = 0, strongStreak = 0, sinceCheck = 0;
+  const handle = (c) => {
+    sinceCheck = 0;
+    if (c.done) return 'done';
+    if (c.close) return c.close;
+    instruction = c.instruction || pick(T.cont);
+    return null;
+  };
+  for (let guard = 0; guard < 80; guard++) {
+    if ((await timeCheck(s)) === 'close') return 'close';
+    await runSet(s, instruction);
+    sinceCheck++;
+    const r = await ask({ text: [pick(T.afterSet)], input: { type: 'choices', options: T.afterOptions, note: true } });
+    if (r.note) s.notes.push({ t: Date.now(), set: s.sets, text: r.note });
+    const v = r.value;
+    if (v !== 'calmer') calmStreak = 0;
+    if (v !== 'same') sameStreak = 0;
+    if (v !== 'stronger') strongStreak = 0;
+    let out = null;
+    if (v === 'change') instruction = pick(T.cont);
+    else if (v === 'calmer') {
+      calmStreak++;
+      if (calmStreak >= 2) { calmStreak = 0; out = handle(await checkTarget(s)); }
+      else instruction = pick(T.calmer);
+    } else if (v === 'same') {
+      sameStreak++;
+      if (sameStreak >= 2) {
+        sameStreak = 0;
+        const x = await stuck(s);
+        if (x.checked) out = handle(x);
+        else instruction = x.instruction;
+      } else instruction = pick(T.same);
+    } else if (v === 'stronger') {
+      strongStreak++;
+      const x = await stronger(s, strongStreak);
+      if (x.close) return x.close;
+      if (x.checked) out = handle(x);
+      else instruction = x.instruction;
+    } else if (v === 'big') {
+      const b = await ask({ text: T.big, input: { type: 'choices', options: T.bigOptions } });
+      if (b.value === 'close') { s.referral = true; return 'close-referral'; }
+      out = handle(await checkTarget(s));
+    } else if (v === 'pause') {
+      const x = await pauseMenu(s);
+      if (x.close) return x.close;
+      instruction = x.instruction;
+    }
+    if (out) return out;
+    if (sinceCheck >= 7) { out = handle(await checkTarget(s)); if (out) return out; }
+  }
+  return 'close';
+}
+
+/* Terug naar het doelwit en meten (SUD). */
+async function checkTarget(s) {
+  const r = await ask({
+    text: [pick(T.returnTarget), T.sudAsk], vars: { label: s.label },
+    input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: s.sudNow ?? s.sudStart ?? 5 }, actions: [A.next()]
+  });
+  const prev = s.sudNow ?? s.sudStart;
+  const v = r.value;
+  s.sudNow = v;
+  s.sudHistory.push({ t: Date.now(), v });
+  saveDraft(s);
+  Session.light(clamp((s.sudStart - v) / Math.max(s.sudStart, 1), 0, 1) * 0.75, 0);
+  const trend = prev == null ? '' : v < prev ? 'Het is gezakt van ' + prev + ' naar ' + v + '.' : v === prev ? 'Het is nog een ' + v + '.' : 'Het is gestegen naar een ' + v + '. Dat gebeurt soms, en het betekent niet dat het misgaat.';
+  if (v === 0) {
+    await ask({ text: [trend, s.type === 'flashforward' ? 'Het ergste beeld voelt neutraal. Mooi werk.' : 'Het voorval voelt neutraal. Mooi werk.'].filter(Boolean), actions: [A.next()] });
+    return { done: true };
+  }
+  if (v === 1) {
+    const q = await ask({
+      text: [trend, 'Wat maakt het een 1 en geen 0?'].filter(Boolean),
+      input: { type: 'choices', options: [{ value: 'eco', label: 'Het was gewoon niet fijn, en dat mag zo blijven' }, { value: 'more', label: 'Er zit nog iets' }] }
+    });
+    if (q.value === 'eco') { s.ecological = true; return { done: true }; }
+  }
+  if (v >= 9) {
+    const q = await ask({
+      text: [trend, 'Het is nu heel heftig. Wat heb je nodig?'].filter(Boolean),
+      input: { type: 'choices', options: [{ value: 'breathe', label: 'Even ademen' }, { value: 'calm', label: 'Naar mijn rustige plek' }, { value: 'go', label: 'Toch doorgaan' }, { value: 'close', label: 'Afsluiten voor nu', hint: 'aanbevolen' }] }
+    });
+    if (q.value === 'close') return { close: 'close' };
+    if (q.value === 'breathe') await miniBreathing();
+    if (q.value === 'calm') await miniCalmPlace();
+  }
+  const w = await ask({
+    text: [v >= 9 ? '' : trend, 'Wat is er nu nog het naarst aan? Je mag het opschrijven, of alleen voor jezelf benoemen.'].filter(Boolean),
+    input: { type: 'text', placeholder: 'bijv. de toon waarop het gezegd werd' },
+    actions: [{ label: 'Alleen voor mezelf', value: 'skip', kind: 'ghost' }, A.start()]
+  });
+  const focus = w.action === 'skip' ? '' : w.value;
+  if (focus) s.notes.push({ t: Date.now(), set: s.sets, text: focus });
+  return { instruction: focus ? 'Richt je op: ' + focus + '.' : 'Richt je op wat nu het naarst is.' };
+}
+
+async function stuck(s) {
+  const r = await ask({ text: T.stuck, input: { type: 'choices', options: T.stuckOptions } });
+  if (r.value === 'heavier') { s.heavier = true; await ask({ text: T.heavier, actions: [A.start()] }); return { instruction: T.heavierInstr }; }
+  if (r.value === 'body') { await ask({ text: T.bodyFocus, actions: [A.start()] }); return { instruction: T.bodyInstr }; }
+  if (r.value === 'question') {
+    const q = pick(s.type === 'flashforward' ? QUESTIONS.flash : QUESTIONS.memory);
+    await ask({ text: [T.questionIntro], quote: q, textAfter: [T.questionOutro], actions: [A.start()] });
+    return { instruction: T.questionInstr };
+  }
+  const c = await checkTarget(s);
+  return Object.assign({ checked: true }, c);
+}
+
+async function stronger(s, n) {
+  const r = await ask({ text: [n >= 2 ? T.strong2 : pick(T.strong)], input: { type: 'choices', options: T.strongOptions } });
+  if (r.value === 'close') return { close: 'close' };
+  if (r.value === 'breathe') {
+    await miniBreathing();
+    const go = await ask({ text: ['Klaar om verder te gaan?'], actions: [{ label: 'Afsluiten voor nu', value: 'close', kind: 'ghost' }, A.start('Verder')] });
+    if (go.action === 'close') return { close: 'close' };
+    return { instruction: pick(T.cont) };
+  }
+  if (r.value === 'calm') {
+    await miniCalmPlace();
+    const c = await checkTarget(s);
+    return Object.assign({ checked: true }, c);
+  }
+  return { instruction: T.strongGo };
+}
+
+async function pauseMenu(s) {
+  const r = await ask({ text: T.pause, input: { type: 'choices', options: T.pauseOptions } });
+  if (r.value === 'close') return { close: 'close' };
+  if (r.value === 'breathe') await miniBreathing();
+  if (r.value === 'calm') await miniCalmPlace();
+  const go = await ask({ text: ['Ga terug naar waar je was, en laat komen wat komt.'], actions: [{ label: 'Afsluiten voor nu', value: 'close', kind: 'ghost' }, A.start('Verder')] });
+  if (go.action === 'close') return { close: 'close' };
+  return { instruction: pick(T.cont) };
+}
+
+async function ffWantPC(s) {
+  const r = await ask({
+    text: ['Het ergste beeld heeft zijn lading verloren.', 'Wil je nog een helpende gedachte versterken, voor als het zover is?'],
+    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nee, verder' }] }
+  });
+  if (r.value !== 'yes') return false;
+  const c = await ask({
+    text: ['Wat wil je over jezelf geloven, als je aan {label} denkt?'], vars: { label: s.label },
+    input: { type: 'cognition', mode: 'pc', suggest: pairPC(s.nc), required: true }, actions: [A.next()]
+  });
+  s.pc = c.value;
+  return true;
+}
+
+async function askVoc(s) {
+  const r = await ask({
+    text: ['Denk aan ' + (s.type === 'flashforward' ? 'wat er komt' : 'het voorval') + ', en zeg in gedachten: {pc}.', 'Hoe waar voelt dat nu? 1 is helemaal niet waar, 7 is helemaal waar.'],
+    vars: { pc: s.pc }, input: { type: 'scale', kind: 'voc', min: 1, max: 7, value: s.vocNow ?? 4 }, actions: [A.next()]
+  });
+  s.vocNow = r.value;
+  return r.value;
+}
+
+async function choosePC(s) {
+  const c = await ask({ text: ['Welke woorden passen nu beter?'], input: { type: 'cognition', mode: 'pc', suggest: pairPC(s.nc), value: s.pc, required: true }, actions: [A.next()] });
+  return c.value;
+}
+
+/* Installatie: de helpende gedachte koppelen aan het voorval. */
+async function install(s) {
+  phase(4);
+  Session.light(0.8, 0);
+  const r = await ask({
+    text: [(s.type === 'flashforward' ? 'Nu versterken we de helpende gedachte.' : 'De spanning is gezakt. Nu versterken we de helpende gedachte.') +
+      ' De sets gaan daarbij langzamer, zodat de gedachte helder blijft.',
+      s.vocStart != null ? 'Eerder koos je: {pc}. Past die nog, of is er nu een betere zin?' : 'Je koos: {pc}. Past die?'],
+    vars: { pc: s.pc },
+    input: { type: 'choices', options: [{ value: 'keep', label: 'Die past' }, { value: 'change', label: 'Ik kies andere woorden' }] }
+  });
+  if (r.value === 'change') s.pc = await choosePC(s);
+  let voc = await askVoc(s);
+  if (s.vocStart == null) s.vocStart = voc;
+  let prev = voc, stall = 0, block = false;
+  for (let n = 0; n < 8; n++) {
+    /* Zit er iets dwars, dan is dat iets naars: dat verwerk je met een gewone, snelle set. Daarna weer langzaam. */
+    if (block) await runSet(s, 'Richt je op wat er dwars zit. Laat komen wat komt.');
+    else await runSet(s, n === 0 ? tplPlain('Houd het voorval en de woorden ‘{pc}’ samen vast.', { pc: s.pc }) : pick(T.installCont), slowSet(s));
+    block = false;
+    const a = await ask({
+      text: ['Hoe waar voelen de woorden {pc} nu?'], vars: { pc: s.pc },
+      input: { type: 'scale', kind: 'voc', min: 1, max: 7, value: voc },
+      actions: [{ label: 'Er komt iets naars op', value: 'neg', kind: 'ghost' }, A.next()]
+    });
+    if (a.action === 'neg') return 'back';
+    voc = a.value;
+    s.vocNow = voc;
+    saveDraft(s);
+    if (voc >= 7) {
+      if (prev >= 7) break;
+      await ask({ text: ['Een 7. Nog één set, om het goed te laten landen.'], actions: [A.start()] });
+      await runSet(s, 'Laat het landen.', slowSet(s));
+      break;
+    }
+    stall = voc <= prev ? stall + 1 : 0;
+    prev = voc;
+    if (stall >= 2) {
+      if (voc >= 6) {
+        const e = await ask({ text: ['Wat maakt het een 6 en geen 7?'], input: { type: 'choices', options: [{ value: 'ok', label: 'Zo voelt het realistisch' }, { value: 'block', label: 'Er zit nog iets dwars' }] } });
+        if (e.value === 'ok') break;
+        const b = await ask({
+          text: ['Wat zit er dwars? Richt je daarop, samen met de woorden {pc}.'], vars: { pc: s.pc },
+          input: { type: 'text', placeholder: 'bijv. een stemmetje dat zegt: ja maar' }, actions: [A.start()]
+        });
+        if (b.value) s.notes.push({ t: Date.now(), set: s.sets, text: b.value });
+        block = true;
+        stall = 0;
+      } else {
+        const e = await ask({
+          text: ['Het groeit nog niet echt. Dat kan.', 'Wat wil je doen?'],
+          input: { type: 'choices', options: [{ value: 'words', label: 'Andere woorden proberen' }, { value: 'back', label: 'Terug naar verwerken' }, { value: 'ok', label: 'Zo is het goed voor nu' }] }
+        });
+        if (e.value === 'back') return 'back';
+        if (e.value === 'ok') break;
+        s.pc = await choosePC(s);
+        voc = await askVoc(s);
+        prev = voc;
+        stall = 0;
+      }
+    }
+  }
+  s.vocEnd = s.vocNow;
+  return 'done';
+}
+
+async function bodyScan(s) {
+  phase(5);
+  Session.light(0.86, 0);
+  const what = s.type === 'flashforward' ? 'het ergste beeld' : 'het voorval';
+  for (let round = 0; round < 5; round++) {
+    const r = await ask({
+      text: round === 0
+        ? ['Sluit je ogen, als dat prettig is.', s.pc ? 'Denk aan ' + what + ', en aan de woorden {pc}. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.' : 'Denk aan ' + what + '. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.', 'Voel je ergens nog spanning, druk of iets onprettigs?']
+        : ['Ga nog eens met je aandacht door je lichaam.', 'Voel je nog ergens spanning?'],
+      vars: { pc: s.pc },
+      input: { type: 'choices', options: [{ value: 'calm', label: 'Nee, het voelt rustig' }, { value: 'tension', label: 'Ja, nog ergens' }, { value: 'pleasant', label: 'Ik voel juist iets prettigs' }] }
+    });
+    if (r.value === 'calm') return;
+    if (r.value === 'pleasant') {
+      await ask({ text: ['Fijn. Laten we dat versterken. Voel het, en druk op Start.'], actions: [A.start()] });
+      await runSet(s, 'Voel het prettige gevoel, en laat het groeien.', { profile: calmProfile(s) });
+      return;
+    }
+    if (round >= 3) {
+      await ask({ text: ['Het mag er even zijn. Vaak zakt zo’n restje spanning vanzelf, in de komende uren.'], actions: [A.next()] });
+      return;
+    }
+    const w = await ask({ text: ['Waar voel je het?'], input: { type: 'chips', options: LISTS.body }, actions: [A.start()] });
+    const where = (w.value || []).filter((x) => x !== 'Weet ik niet').join(', ').toLowerCase();
+    await runSet(s, where ? 'Richt je aandacht op: ' + where + '. Laat het gevoel er zijn.' : 'Richt je aandacht op dat gevoel. Laat het er zijn.');
+  }
+}
+
+/* Toekomstbeeld (de derde stap van het standaardprotocol). */
+async function futureTemplate(s) {
+  phase(6);
+  const r = await ask({
+    text: ['Wil je nog één stap zetten: oefenen met de toekomst?', 'Je speelt in gedachten een moment af dat nog komt, zoals je zou willen dat het gaat.'],
+    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, graag' }, { value: 'no', label: 'Nee, afronden' }] }
+  });
+  if (r.value !== 'yes') return;
+  const intro = s.type === 'flashforward'
+    ? ['Stel je voor dat {label} goed verloopt, of in elk geval goed genoeg.', s.pc ? 'Zie jezelf rustig en stevig, met de woorden {pc}. Speel het af als een filmpje, van begin tot eind.' : 'Zie jezelf rustig en stevig. Speel het af als een filmpje, van begin tot eind.']
+    : ['Stel je voor dat je binnenkort weer in zo’n situatie komt, of die persoon weer tegenkomt.', s.pc ? 'Zie het voor je zoals je het zou willen, met de woorden {pc}. Speel het af als een filmpje, van begin tot eind.' : 'Zie het voor je zoals je het zou willen. Speel het af als een filmpje, van begin tot eind.'];
+  await ask({ text: intro.concat(['Druk op Start als je het filmpje voor je ziet.']), vars: { label: s.label, pc: s.pc }, actions: [A.start()] });
+  /* Het filmpje afspelen en versterken gaat langzaam; spanning die opkomt, verwerk je met een snelle set. */
+  for (let i = 0; i < 4; i++) {
+    await runSet(s, 'Speel het filmpje af.', slowSet(s));
+    const f = await ask({ text: ['Hoe ging het filmpje?'], input: { type: 'choices', options: [{ value: 'good', label: 'Rustig, het ging goed' }, { value: 'tense', label: 'Er kwam spanning op' }] } });
+    if (f.value === 'good') {
+      if (i === 0) {
+        await ask({ text: ['Mooi. Nog één keer, om het te versterken.'], actions: [A.start()] });
+        await runSet(s, 'Speel het nog eens af.', slowSet(s));
+      }
+      s.future = 'goed';
+      return;
+    }
+    await ask({ text: ['Waar in het filmpje kwam de spanning op? Richt je op dat moment.', 'Druk op Start. Daarna speel je het filmpje opnieuw af.'], actions: [A.start()] });
+    await runSet(s, 'Richt je op het moment met spanning.');
+  }
+  s.future = 'deels';
+}
+
+async function closeComplete(s) {
+  phase(6);
+  Session.light(1, 0);
+  const r = await ask({
+    text: ['Je bent er doorheen. Knap gedaan.', 'Denk nog één keer aan ' + (s.type === 'flashforward' ? 'het ergste beeld' : 'het voorval') + '. Hoe storend is het nu, van 0 tot 10?'],
+    input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: s.sudNow ?? 0 }, actions: [A.next()]
+  });
+  s.sudEnd = r.value;
+  const lines = ['Bij de start was het een ' + s.sudStart + ', nu een ' + s.sudEnd + '.'];
+  if (s.vocStart != null && s.vocEnd != null) lines.push('De helpende gedachte voelde eerst als een ' + s.vocStart + ' van 7, nu als een ' + s.vocEnd + '.');
+  if (s.sudEnd >= 3) lines.push('Er is nog wat over. Dat is prima: een volgende keer kun je verder, ik vraag er dan naar.');
+  await ask({ title: 'Afronden', text: lines.concat(T.aftercare), actions: [A.next()] });
+  const n = await ask({
+    text: ['Wil je nog iets voor jezelf opschrijven? Het komt in je logboek, alleen op dit apparaat.'],
+    input: { type: 'text', multiline: true, placeholder: 'bijv. wat je nu anders ziet' },
+    actions: [A.skip(), A.next('Opslaan en afronden')]
+  });
+  if (n.action !== 'skip' && n.value) s.notes.push({ t: Date.now(), set: s.sets, text: n.value, final: true });
+  finishSession(s, 'afgerond');
+  s.outro = 'sunrise';
+}
+
+async function closeIncomplete(s, opt = {}) {
+  phase(6);
+  if (s.sudStart == null) {
+    await ask({ text: ['Prima. Je kunt altijd een andere keer terugkomen.'], actions: [A.next('Naar het begin')] });
+    clearDraft();
+    return;
+  }
+  Session.light(0, 0.85);
+  await ask({ title: 'Zorgvuldig afsluiten', text: ['Het is helemaal goed om nu te stoppen. We sluiten zorgvuldig af, zodat je de rest kunt laten rusten.'], actions: [A.next()] });
+  await ask({ title: 'De bergplaats', text: T.container, input: { type: 'timer', seconds: 30 }, actions: [A.next()] });
+  const k = await ask({ text: ['Is het opgeborgen?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Het zit erin' }, { value: 'stuck', label: 'Er blijft iets hangen' }] } });
+  if (k.value === 'stuck') await ask({ text: ['Dat is ook goed. Geef het voor nu een plekje, bijvoorbeeld op een briefje voor later. Je hoeft er nu niets mee.'], actions: [A.next()] });
+  const cp = Store.get('calmPlace', null);
+  await ask({
+    text: cp && cp.place
+      ? ['Ga nu naar je rustige plek: {place}.' + (cp.word ? ' Zeg in gedachten {word}.' : ''), 'Volg het licht, rustig. Voel hoe de rust terugkomt.']
+      : ['Zet je voeten op de grond en voel de stoel onder je. Kijk om je heen en noem drie dingen die je ziet.', 'Denk dan aan een plek waar je je rustig voelt, en volg het licht.'],
+    vars: cp ? { place: cp.place, word: cp.word } : {}, actions: [A.start()]
+  });
+  const calm = calmProfile(s);
+  await BLS.run({ living: true, profile: calm, cycles: Math.max(8, calm.cycles), instruction: 'Rustig. Voel de rust.', countdown: 0 });
+  const st = await ask({ text: ['Hoeveel spanning voel je nu, van 0 tot 10?'], input: { type: 'scale', kind: 'stress', min: 0, max: 10, value: 3 }, actions: [A.next()] });
+  s.tensionEnd = st.value;
+  const lines = ['Je hebt goed voor jezelf gezorgd door op tijd te stoppen.'];
+  lines.push(opt.referral ? T.referral : 'Een volgende keer kun je verder met dit voorval. Ik vraag je dan hoe het ermee staat.');
+  if (st.value >= 7) lines.push('Je bent nog behoorlijk gespannen. Doe een rustige oefening, zoals de vier elementen. Zakt het niet, bel dan iemand die je vertrouwt, of je huisarts.');
+  await ask({
+    title: 'Tot de volgende keer', text: lines.concat(T.aftercare),
+    box: opt.referral || st.value >= 9 ? { tone: 'crisis', html: CRISIS_HTML } : null,
+    actions: [A.next('Afronden')]
+  });
+  finishSession(s, 'niet afgerond');
+  s.outro = 'night';
+}

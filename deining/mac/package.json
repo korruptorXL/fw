@@ -1,0 +1,16 @@
+{
+  "name": "deining",
+  "productName": "Deining",
+  "version": "1.1.5",
+  "description": "Bilaterale stimulatie om tot rust te komen, en zelf-EMDR voor kleine voorvallen.",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^44.11.6"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "1.13.8"
+  }
+}
