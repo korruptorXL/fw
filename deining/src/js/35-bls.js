@@ -20,7 +20,10 @@ const BLS = (() => {
   }
 
   /* opts: profile, cycles (set) of seconds (tijd) of geen van beide (tot stop),
-     instruction, meta, breathing {inhale, exhale}, countdown */
+     instruction, meta, breathing {inhale, exhale}, countdown,
+     mood: 'calm' | 'process' (verwerken: rustig decor) | 'install' (versterken: warm en gouden).
+     Elke set heeft een klein ritueel: het licht komt op uit zee en gaat aan het eind weer onder,
+     terwijl de zee even stil wordt. Het tempo van de set zelf verandert daar niet door. */
   function run(opts) {
     if (cur) cur.stop();
     return new Promise((resolve) => {
@@ -53,14 +56,23 @@ const BLS = (() => {
       el.hidden = false;
       requestAnimationFrame(() => el.classList.add('on'));
       try { $('#bls-stop').focus({ preventScroll: true }); } catch (e) { /* niets */ }
-      const living = !!opts.living && livingOn() && p.bg === 'sea';
-      renderer.setScene({ living, birds: false, palette: 'evening', sparkle: livingOn() && p.bg === 'sea', clouds: !!opts.breathing });
+      const mood = opts.mood || (opts.living ? 'calm' : 'process');
+      const sea = livingOn() && p.bg === 'sea';
+      /* Verwerken: alleen zee, licht en spiegeling, zodat niets afleidt van het snelle tempo.
+         Versterken: de zee leeft, met warm gouden licht en glinstering. */
+      const living = sea && (mood === 'install' || (!!opts.living && mood !== 'process'));
+      renderer.setScene({ mood, living, birds: false, palette: mood === 'install' && sea ? 'golden' : 'evening', sparkle: sea && mood !== 'process', clouds: !!opts.breathing });
       renderer.configure(p);
       renderer.resize();
-      renderer.draw(0, 0);
+      const ritual = livingOn() && duration != null;
+      const INTRO = ritual ? (mood === 'process' ? 0.7 : 1.2) : 0;
+      const SINK = ritual ? (mood === 'process' ? 0.9 : 1.4) : 0;
+      if (duration != null) renderer.lastHit = duration - 0.05;
+      if (INTRO) renderer.emerge = 0;
+      renderer.draw(0, INTRO ? 1 : 0);
       WakeLock.on();
 
-      let t0 = null, pausedAt = null, pausedTotal = 0, nextHalf = 0, done = false, nextBreath = 0;
+      let t0 = null, pausedAt = null, pausedTotal = 0, nextHalf = 0, done = false, nextBreath = 0, sinking = false;
       const voiced = [];
       let raf = 0, timer = 0, startedSweep = false, lastShownSec = -1, dimTimer = 0, startedAmbient = false, lastSwell = -1;
 
@@ -68,6 +80,12 @@ const BLS = (() => {
         if (t0 == null) return 0;
         const n = pausedAt != null ? pausedAt : clock();
         return Math.max(0, n - t0 - pausedTotal);
+      };
+      /* Zoals elapsed, maar negatief tijdens het opkomen. */
+      const raw = () => {
+        if (t0 == null) return -INTRO;
+        const n = pausedAt != null ? pausedAt : clock();
+        return n - t0 - pausedTotal;
       };
 
       /* Ademhalingshulp: bij elke wissel een zachte toon, en de eerste drie keer de stem (als voorlezen aan staat). */
@@ -121,7 +139,13 @@ const BLS = (() => {
         }
         const t = elapsed();
         let a = 1;
-        if (p.fade) {
+        if (INTRO) renderer.emerge = clamp(1 + raw() / INTRO, 0, 1);
+        if (sinking) {
+          const k = clamp((t - duration) / SINK, 0, 1);
+          renderer.emerge = 1 - k;
+          renderer.hush = k * k * (3 - 2 * k);
+        }
+        if (p.fade && !ritual) {
           a = Math.min(1, t / 0.45);
           if (duration != null) a = Math.min(a, Math.max(0, (duration - t) / 0.45));
         }
@@ -154,13 +178,27 @@ const BLS = (() => {
           breath.style.opacity = (0.55 + 0.45 * f).toFixed(3);
           breath.style.transform = 'scale(' + (0.9 + 0.2 * f).toFixed(3) + ')';
         }
-        if (duration != null && t >= duration) { finish(true); return; }
+        if (duration != null && t >= duration) {
+          if (!SINK || t >= duration + SINK) { finish(true); return; }
+          if (!sinking) startSink();
+        }
         raf = requestAnimationFrame(frame);
+      }
+
+      /* Einde van de set: geen tikken meer, het licht gaat onder op de plek waar het is aangekomen. */
+      function startSink() {
+        sinking = true;
+        clearInterval(timer);
+        Sound.stopSweep(0.3);
+        Sound.stopAmbient(SINK + 0.4);
+        renderer.hold = duration;
+        renderer.extraRipples = [{ t: duration, x: renderer.lastX }];
+        bar.style.transform = 'scaleX(1)';
       }
 
       function begin() {
         if (done) return;
-        t0 = clock() + 0.08;
+        t0 = clock() + 0.08 + INTRO;
         wdWall = performance.now(); wdAudio = Sound.now();
         if (useAudio() && p.soundOn && p.sound === 'sweep') { Sound.startSweep(p, t0); startedSweep = true; }
         if (useAudio() && p.ambient && p.ambient !== 'none') { Sound.startAmbient(p.ambient, p.ambientVolume, { breath: !!opts.breathing }); startedAmbient = true; }
@@ -176,7 +214,7 @@ const BLS = (() => {
       }
 
       function togglePause() {
-        if (done || t0 == null) return;
+        if (done || t0 == null || sinking) return;
         if (pausedAt == null) {
           pausedAt = clock();
           Sound.cancelAll();
@@ -210,16 +248,18 @@ const BLS = (() => {
         Sound.cancelAll();
         Sound.stopSweep(0.3);
         Sound.stopAmbient(0.9);
-        const t = elapsed();
+        const t = Math.min(elapsed(), duration ?? Infinity);
+        el.classList.toggle('settle', completed && !!SINK);
         el.classList.remove('on');
-        setTimeout(() => { if (!cur) el.hidden = true; }, 380);
+        setTimeout(() => { if (!cur) { el.hidden = true; el.classList.remove('settle'); } }, completed && SINK ? 900 : 380);
         cur = null;
         if (!Session.isOpen()) WakeLock.off();
         try { if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true }); } catch (e) { /* niets */ }
         resolve({ completed, elapsed: t, halves: nextHalf });
       }
 
-      cur = { stop: () => finish(false), togglePause, paused: () => pausedAt != null };
+      /* Stop werkt altijd meteen. Tijdens het ondergaan is de set al af, dus telt hij als afgerond. */
+      cur = { stop: () => finish(sinking), togglePause, paused: () => pausedAt != null };
 
       const cd = opts.countdown ?? p.countdown ?? 0;
       if (cd > 0) {

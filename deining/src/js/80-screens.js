@@ -62,6 +62,7 @@ const Session = (() => {
     WakeLock.on();
     if (band) band.destroy();
     band = new SeaBand($('.s-sea', root));
+    startGlow();
     tens = { v: null, shown: null };
     light(k === 'calm' ? 0.35 : 0, 0);
   }
@@ -179,13 +180,41 @@ const Session = (() => {
     if (v === 'careful') { Guide.interrupt('close-careful'); return; }
     if (v) Guide.interrupt(v);
   }
+  /* Het lichtje boven het gesprek is de begeleider: het licht op in het ritme van de stem,
+     en zonder stem kort en zacht terwijl nieuwe tekst opkomt. */
+  let glowRaf = 0, glowV = 0, murmurUntil = 0, murmurFrom = 0, shown = '';
+  function startGlow() {
+    cancelAnimationFrame(glowRaf);
+    glowV = 0; shown = '';
+    if (!livingOn()) return;
+    const sc = $('.s-scene');
+    const loop = (now) => {
+      if (!sc.isConnected) return;
+      glowRaf = requestAnimationFrame(loop);
+      if (document.hidden || BLS.isRunning()) return;
+      let target = Speech.level();
+      if (now < murmurUntil) {
+        const u = (now - murmurFrom) / (murmurUntil - murmurFrom);
+        target = Math.max(target, Math.sin(Math.PI * u) * (0.35 + 0.15 * Math.sin(now / 160)));
+      }
+      const k = target > glowV ? 0.35 : 0.08;
+      glowV += (target - glowV) * k;
+      if (glowV < 0.004) glowV = 0;
+      const css = glowV.toFixed(2);
+      if (css !== shown) { shown = css; sc.style.setProperty('--v', css); }
+    };
+    glowRaf = requestAnimationFrame(loop);
+  }
+  function murmur(sec) { const now = performance.now(); murmurFrom = now; murmurUntil = now + sec * 1000; }
+  function voice(on) { const sc = $('.s-scene'); if (sc) sc.classList.toggle('s-speaking', !!on); }
   function end() {
     Speech.stop(); Sheet.close(null); WakeLock.off(); kind = null; isOpen = false;
+    cancelAnimationFrame(glowRaf);
     if (band) { band.destroy(); band = null; }
     clearTimeout(quickT);
   }
   return {
-    open, phase: phaseFn, getPhase: () => Object.assign({}, ph), end, isOpen: () => isOpen, light, sea, seaRevert,
+    open, phase: phaseFn, getPhase: () => Object.assign({}, ph), end, isOpen: () => isOpen, light, sea, seaRevert, murmur, voice,
     seaState: () => ({ v: tens.v, shown: tens.shown, band: band ? band.state() : null })
   };
 })();
