@@ -103,6 +103,8 @@ const QUICK = [
   { label: 'Vrij ontspannen', go: { calm: 'vrij' } },
   { label: 'Vlinderknuffel', go: { calm: 'vlinder' } },
   { label: 'Rustige plek', go: { calm: 'plek' } },
+  { label: 'Cyclisch zuchten', go: { calm: 'zuchten' } },
+  { label: 'Spierontspanning', go: { calm: 'pmr' } },
   { label: 'Overprikkeld', go: { calm: 'prikkels' } },
   { label: 'Werkdag afsluiten', go: { calm: 'werkdag' } }
 ];

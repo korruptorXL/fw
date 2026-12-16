@@ -22,7 +22,8 @@ function summarize(s) {
     vocStart: s.vocStart, vocEnd: s.vocEnd ?? s.vocNow, sets: s.sets, notes: s.notes, status: s.status,
     startedAt: s.startedAt, endedAt: s.endedAt, ff: s.ffChain, referral: !!s.referral, ecological: !!s.ecological,
     future: s.future || null, tensionEnd: s.tensionEnd ?? null,
-    sudHistory: (s.sudHistory || []).map((x) => x.v).filter((v) => v != null).slice(-40)
+    sudHistory: (s.sudHistory || []).map((x) => x.v).filter((v) => v != null).slice(-40),
+    task: s.taskStats && s.taskStats.targets ? s.taskStats : null, emdr2: !!s.emdr2
   };
 }
 function finishSession(s, status) {
@@ -54,15 +55,37 @@ function installProfile(s) {
   return p;
 }
 const slowSet = (s) => ({ profile: installProfile(s), tag: 'langzaam' });
+
+/* 1.4.0: extra taak (Van den Hout e.a., 2012 en 2013; Van Schie e.a., 2016). Alleen tonen belast het werkgeheugen
+   minder dan oogbewegingen. Met een kleine taak erbij (tik als een toon hoger klinkt) komt de belasting dichter bij
+   die van het licht volgen. Standaard aan bij alleen geluid; ook te kiezen als het vastzit. Nooit bij versterken. */
+function taskOn(s, p) { return !!s.task || (!!Settings.p('process').toneTask && p.mode === 'none'); }
+const TASK_TEXT = 'Tik bij een hogere toon.';
+/* 1.4.0: EMDR 2.0-stijl (Matthijssen e.a., 2021): sets van 30 seconden, en vlak ervoor het naarste moment scherp voor je halen. */
+const EMDR2_SECONDS = 30;
+const AROUSAL = 'Haal het naarste moment zo scherp mogelijk voor je. Wat zie je, wat hoor je, wat voel je?';
+function emdr2On() { return !!Settings.p('process').emdr2; }
+
 async function runSet(s, instruction, opts = {}) {
   const p = opts.profile || procProfile(s);
   s.sets++;
   /* Verwerken (het eigen verwerkingsprofiel) krijgt een rustig decor; versterken en het fijne gevoel een warm, gouden decor. */
   const mood = opts.mood || (opts.profile ? 'install' : 'process');
+  const task = !opts.profile && taskOn(s, p);
+  const two = !!opts.arousal && emdr2On();
+  const cycles = opts.cycles || (two ? Math.max(6, Math.round((EMDR2_SECONDS * p.bpm) / 120)) : p.cycles);
+  const tags = [];
+  if (opts.tag) tags.push(opts.tag); else if (s.heavier && !opts.profile) tags.push('zwaarder');
+  if (task) tags.push('met taak');
   const res = await BLS.run({
-    mood, profile: p, cycles: opts.cycles || p.cycles, instruction: instruction || followText(p),
-    meta: 'Set ' + s.sets + (opts.tag ? ', ' + opts.tag : s.heavier && !opts.profile ? ', zwaarder' : ''), countdown: opts.countdown
+    mood, profile: p, cycles, instruction: (instruction || followText(p)) + (task ? ' ' + TASK_TEXT : ''),
+    meta: 'Set ' + s.sets + (tags.length ? ', ' + tags.join(', ') : ''), task,
+    prelude: two ? AROUSAL : null, countdown: two ? Math.max(5, p.countdown || 0) : opts.countdown
   });
+  if (res && res.task) {
+    s.taskStats = s.taskStats || { targets: 0, hits: 0, falseAlarms: 0 };
+    s.taskStats.targets += res.task.targets; s.taskStats.hits += res.task.hits; s.taskStats.falseAlarms += res.task.falseAlarms;
+  }
   saveDraft(s);
   return res;
 }
@@ -112,7 +135,7 @@ async function flow(s, opts = {}) {
   }
   const draft = Store.get('draft', null);
   if (draft && draft.status === 'bezig' && draft.id !== s.id) { await closeDraft(draft); s.justClosed = true; }
-  const cont = await reevaluate(s);
+  const cont = await reevaluate(s, opts.followUp);
   if (cont === 'stop') return null;
   const sc = await screening(s);
   if (sc !== 'ok') return sc === 'calm' ? 'calm' : null;
@@ -139,19 +162,26 @@ async function flow(s, opts = {}) {
 }
 
 /* Fase 8 van de vorige keer: hoe staat het ervoor? */
-async function reevaluate(s) {
-  const prev = Journal.lastEmdr();
-  if (!prev || prev.reeval != null) return null;
-  if (Date.now() - (prev.endedAt || prev.startedAt) > 60 * 86400000) return null;
+async function reevaluate(s, followUp) {
+  /* Vanuit de terugblik op het beginscherm: dat voorval, met het cijfer dat je net gaf. */
+  const fromFu = followUp && Journal.all().find((e) => e.id === followUp.id);
+  const prev = fromFu || Journal.lastEmdr();
+  if (!prev || (!fromFu && prev.reeval != null)) return null;
+  if (!fromFu && Date.now() - (prev.endedAt || prev.startedAt) > 60 * 86400000) return null;
   phase(0);
   const incomplete = prev.status !== 'afgerond';
-  const r = await ask({
-    title: 'Terugblik',
-    text: [s.justClosed ? '' : 'Welkom terug.', incomplete ? 'Vorige keer, op {date}, werkte je aan {label}. Dat was nog niet helemaal klaar.' : 'Vorige keer, op {date}, werkte je aan {label}.', 'Denk daar nu even aan. Hoe storend is het nu, van 0 tot 10?'],
-    vars: { date: fmtDay(prev.startedAt), label: prev.label || 'een voorval' },
-    input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: prev.sudEnd ?? 5 },
-    actions: [A.skip(), A.next()]
-  });
+  /* Gaf je in de afgelopen 12 uur al een cijfer (terugblik na een dag of een week), dan vraag ik het niet opnieuw. */
+  const recentFu = fromFu ? followUp.value : [['fu7', 'fu7At'], ['fu1', 'fu1At']].map(([k, a]) => (prev[k] >= 0 && Date.now() - (prev[a] || 0) < 12 * 3600000 ? prev[k] : null)).find((v) => v != null);
+  const r = recentFu != null
+    ? { action: 'next', value: recentFu }
+    : await ask({
+      title: 'Terugblik',
+      text: [s.justClosed ? '' : 'Welkom terug.', incomplete ? 'Vorige keer, op {date}, werkte je aan {label}. Dat was nog niet helemaal klaar.' : 'Vorige keer, op {date}, werkte je aan {label}.', 'Denk daar nu even aan. Hoe storend is het nu, van 0 tot 10?'],
+      vars: { date: fmtDay(prev.startedAt), label: prev.label || 'een voorval' },
+      input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: prev.sudEnd ?? 5 },
+      actions: [A.skip(), A.next()]
+    });
+  if (fromFu) { Journal.update(prev.id, { reeval: r.value, reevalAt: Date.now() }); return { continue: true, prev: Object.assign({}, prev, { sudNowReeval: r.value }) }; }
   if (r.action === 'skip') { Journal.update(prev.id, { reeval: -1 }); return null; }
   Journal.update(prev.id, { reeval: r.value, reevalAt: Date.now() });
   if (r.value <= 1) {
@@ -242,6 +272,8 @@ async function screening(s) {
     if (r2.value === 'stop') return 'stop';
     s.audioOnly = true;
   }
+  const pc = await pcScreen();
+  if (pc !== 'ok') return pc;
   const pr = await ask({
     text: ['Ben je op een plek waar je 30 tot 45 minuten ongestoord bent? En hoef je daarna niet meteen te rijden?'],
     input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nee, nu niet' }] }
@@ -254,6 +286,43 @@ async function screening(s) {
     return r3.action === 'calm' ? 'calm' : 'stop';
   }
   return 'ok';
+}
+
+/* 1.4.0: de PC-PTSD-5 (Prins e.a., 2016), een korte, gevalideerde screener voor PTSS. Eigen Nederlandse vertaling.
+   Bij 3 of meer keer ja: niet zelf verwerken, maar naar een therapeut. De vragen gaan over de afgelopen maand;
+   met een uitslag onder de 3 vraag ik ze daarom pas na 30 dagen opnieuw. */
+const PCPTSD_DAYS = 30, PCPTSD_CUT = 3;
+async function pcScreen() {
+  const last = Store.get('pcptsd', null);
+  if (last && last.score < PCPTSD_CUT && Date.now() - (last.at || 0) < PCPTSD_DAYS * 86400000) return 'ok';
+  const yn = [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nee' }];
+  const e = await ask({
+    title: 'Vijf korte vragen',
+    text: ['Nog een paar vragen uit een korte, onderzochte vragenlijst (de PC-PTSD-5). Je antwoorden blijven op dit apparaat.',
+      'Soms maken mensen iets mee wat heel beangstigend, afschuwelijk of schokkend is. Bijvoorbeeld een ernstig ongeluk of een brand, een aanranding of mishandeling, oorlog, zien hoe iemand omkomt of ernstig gewond raakt, of een dierbare verliezen door moord of zelfdoding.',
+      'Heb je ooit zoiets meegemaakt?'],
+    input: { type: 'choices', options: yn }
+  });
+  if (e.value !== 'yes') { Store.set('pcptsd', { at: Date.now(), exposure: false, score: 0 }); return 'ok'; }
+  let score = 0;
+  for (let i = 0; i < LISTS.pcptsd.length; i++) {
+    const r = await ask({
+      title: 'Vraag ' + (i + 1) + ' van ' + LISTS.pcptsd.length,
+      text: ['Denk aan die gebeurtenis of gebeurtenissen. Heb je in de afgelopen maand…', LISTS.pcptsd[i]],
+      input: { type: 'choices', options: yn }
+    });
+    if (r.value === 'yes') score++;
+  }
+  Store.set('pcptsd', { at: Date.now(), exposure: true, score });
+  if (score < PCPTSD_CUT) return 'ok';
+  const r2 = await ask({
+    title: 'Hier hoort begeleiding bij',
+    text: ['Je antwoorden passen bij klachten die na een ingrijpende gebeurtenis kunnen blijven hangen, zoals bij PTSS. Dat is geen diagnose, maar wel een reden om dit niet zelf te doen.',
+      'Een EMDR-therapeut kan je hier goed bij helpen. Je huisarts of praktijkondersteuner ggz kan je verwijzen. Een therapeut vind je ook in het register op emdr.nl.',
+      'De rustige oefeningen kun je wel gewoon doen.'],
+    actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+  });
+  return r2.action === 'calm' ? 'calm' : 'stop';
 }
 
 async function tension(s) {
@@ -315,9 +384,9 @@ async function quickCalmPlace(s) {
     input: { type: 'text', placeholder: 'bijv. een bankje aan het water', required: true }, actions: [A.next()]
   });
   await ask({ text: ['Ga er in gedachten naartoe. Wat zie je, wat hoor je, wat voel je?', 'Druk op Start voor een korte, langzame set.'], actions: [A.start()] });
-  const calm = calmProfile(s);
-  await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Blijf bij je plek.', countdown: 0 });
-  const r = await ask({ text: ['Voelt het prettig?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Niet echt' }] } });
+  await resourceSet('Blijf bij je plek.', calmProfile(s));
+  const r = await ask({ text: ['Voelt het prettig? En is het beeld even helder gebleven, of helderder?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, prettig en helder' }, { value: 'vague', label: 'Prettig, maar vager' }, { value: 'no', label: 'Niet echt prettig' }] } });
+  if (r.value === 'vague') await imagineOnly();
   if (r.value === 'no') {
     await ask({ text: ['Geen probleem. Als het straks even te veel wordt, gebruiken we de ademhaling.'], actions: [A.next()] });
     return;
@@ -633,8 +702,11 @@ async function desensitize(s, resumed) {
   else intro.push(s.image ? 'Breng het beeld voor je: {image}.' : 'Breng het voorval voor je: {label}.');
   if (s.nc) intro.push('Zeg in gedachten: {nc}.');
   if (body) intro.push('En voel waar het zit: {body}.');
+  if (emdr2On() && !resumed) intro.push('Elke set duurt 30 seconden. Vlak ervoor haal je het naarste moment zo scherp mogelijk voor je, zodat de spanning even oploopt. Zo is er met minder sets hetzelfde effect.');
+  if (taskOn(s, procProfile(s)) && !resumed) intro.push('Af en toe klinkt er een toon hoger dan de rest. Tik dan op het scherm of op de spatiebalk. Mis je er een, geen probleem: het gaat om de drukte in je hoofd, niet om een score.');
   intro.push('Druk op Start als je het voelt. Laat dan komen wat komt.');
   await ask({ text: intro, vars, actions: [A.start()] });
+  if (emdr2On()) s.emdr2 = true;
   let instruction = followText(procProfile(s));
   let calmStreak = 0, sameStreak = 0, strongStreak = 0, sinceCheck = 0;
   const handle = (c) => {
@@ -646,7 +718,7 @@ async function desensitize(s, resumed) {
   };
   for (let guard = 0; guard < 80; guard++) {
     if ((await timeCheck(s)) === 'close') return 'close';
-    await runSet(s, instruction);
+    await runSet(s, instruction, { arousal: true });
     sinceCheck++;
     const r = await ask({ text: [pick(T.afterSet)], input: { type: 'choices', options: T.afterOptions, note: true } });
     if (r.note) s.notes.push({ t: Date.now(), set: s.sets, text: r.note });
@@ -733,7 +805,9 @@ async function checkTarget(s) {
 }
 
 async function stuck(s) {
-  const r = await ask({ text: T.stuck, input: { type: 'choices', options: T.stuckOptions } });
+  const opts = taskOn(s, procProfile(s)) ? T.stuckOptions : T.stuckOptions.slice(0, 1).concat([T.taskOption], T.stuckOptions.slice(1));
+  const r = await ask({ text: T.stuck, input: { type: 'choices', options: opts } });
+  if (r.value === 'task') { s.task = true; await ask({ text: T.taskIntro, actions: [A.start()] }); return { instruction: T.taskInstr }; }
   if (r.value === 'heavier') { s.heavier = true; await ask({ text: T.heavier, actions: [A.start()] }); return { instruction: T.heavierInstr }; }
   if (r.value === 'body') { await ask({ text: T.bodyFocus, actions: [A.start()] }); return { instruction: T.bodyInstr }; }
   if (r.value === 'question') {
@@ -881,7 +955,7 @@ async function bodyScan(s) {
     if (r.value === 'calm') return;
     if (r.value === 'pleasant') {
       await ask({ text: ['Fijn. Laten we dat versterken. Voel het, en druk op Start.'], actions: [A.start()] });
-      await runSet(s, 'Voel het prettige gevoel, en laat het groeien.', { profile: calmProfile(s) });
+      await runSet(s, 'Voel het prettige gevoel, en laat het groeien.', { profile: resourceProfile(calmProfile(s)) });
       return;
     }
     if (round >= 3) {

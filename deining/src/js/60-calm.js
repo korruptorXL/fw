@@ -10,6 +10,8 @@ const EX_ICON = {
   elementen: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/><circle cx="16" cy="16" r="2.6"/></svg>',
   kracht: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.8 1.4 5.9L12 16l-5 3 1.4-5.9L4 9.3l5.8-.7z"/></svg>',
   werkdag: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><circle cx="15" cy="12" r="1.4"/><path d="M15 13.4V15"/></svg>',
+  zuchten: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9c2.5-3 5.5-3 8 0"/><path d="M8 7c1.5-1.4 3-1.4 4 0"/><path d="M12 9c2 3 5 4 8 3"/><path d="M4 16h16"/></svg>',
+  pmr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20v-6l-2-3 2-4h3l1 3"/><path d="M17 20v-6l2-3-2-4h-3l-1 3"/><circle cx="12" cy="4" r="1.6"/></svg>',
   prikkels: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11c3 4 15 4 18 0"/><path d="M6 13.6 4.6 16M10 14.8l-.6 2.6M14 14.8l.6 2.6M18 13.6l1.4 2.4"/></svg>'
 };
 
@@ -20,8 +22,42 @@ const CALM = [
   { id: 'elementen', name: 'Vier elementen', desc: 'Aarde, lucht, water, vuur: in vier stappen terug naar het hier en nu.', mins: '3 minuten', run: exElementen },
   { id: 'kracht', name: 'Krachtbron aantikken', desc: 'Versterk een herinnering aan steun, kracht of rust met korte, langzame sets.', mins: '5 minuten', run: exKracht },
   { id: 'werkdag', name: 'Werkdag afsluiten', desc: 'Berg op wat je meedraagt, neem mee wat goed ging, en laat je werk achter.', mins: '6 minuten', run: exWerkdag },
-  { id: 'prikkels', name: 'Overprikkeld', desc: 'Geen beeld, alleen zachte tonen en een lange uitademing. Zo min mogelijk prikkels.', mins: '3 minuten', run: exPrikkels }
+  { id: 'prikkels', name: 'Overprikkeld', desc: 'Geen beeld, alleen zachte tonen en een lange uitademing. Zo min mogelijk prikkels.', mins: '3 minuten', run: exPrikkels },
+  { id: 'zuchten', name: 'Cyclisch zuchten', desc: 'Twee keer inademen, dan lang uitademen. De toon en het licht glijden mee, van links naar rechts.', mins: '5 minuten', run: exZuchten },
+  { id: 'pmr', name: 'Spierontspanning', desc: 'Span je spieren kort aan en laat los, eerst links en dan rechts. Het licht en de toon geven de kant aan.', mins: '6 minuten', run: exPmr }
 ];
+
+/* Krachtbron en rustige plek: korte sets (6 keer heen en weer, in plaats van 8), en na elke set de vraag of het
+   beeld even helder bleef. Oogbewegingen kunnen een fijne herinnering vager maken (Hornsveld e.a., 2011); vervaagt
+   het, dan stopt de stimulatie en versterk je alleen in je verbeelding (zoals Korn en Leeds voorschreven: kort en langzaam). */
+const RES_CYCLES = 6;
+function resourceProfile(base) {
+  const p = Object.assign({}, base || Settings.p('calm'));
+  p.cycles = Math.min(p.cycles, RES_CYCLES);
+  return p;
+}
+async function resourceSet(instruction, base) {
+  const p = resourceProfile(base);
+  return BLS.run({ living: true, profile: p, cycles: p.cycles, instruction, countdown: 0, meta: 'Korte set' });
+}
+const CLARITY = [
+  { value: 'more', label: 'Helderder, of prettiger' },
+  { value: 'same', label: 'Even helder' },
+  { value: 'vague', label: 'Vager, of minder sterk' },
+  { value: 'neg', label: 'Er komt iets naars op' }
+];
+async function askClarity(what) {
+  const r = await ask({ text: ['Hoe is ' + (what || 'het beeld') + ' nu? Even helder, of helderder?'], input: { type: 'choices', options: CLARITY } });
+  return r.value;
+}
+/* Vervaagt het beeld: geen stimulatie meer, alleen in je verbeelding versterken. */
+async function imagineOnly(lines) {
+  await ask({
+    title: 'Zonder licht en tonen',
+    text: ['Dan stoppen we met de stimulatie. Bij sommige mensen maakt het licht of de toon een fijn beeld juist wat vager.'].concat(lines || ['Haal het beeld nog eens voor je, alleen in je verbeelding. Maak het groter, helderder, kleurrijker. Adem rustig.']),
+    input: { type: 'timer', seconds: 30 }, actions: [A.next()]
+  });
+}
 
 async function runCalm(id) {
   const ex = CALM.find((e) => e.id === id);
@@ -145,17 +181,16 @@ async function exPlek(ctx) {
   const feel = (f.value || []).join(', ').toLowerCase();
   const bd = await ask({ text: ['Waar voel je dat in je lichaam?'], input: { type: 'chips', options: LISTS.body }, actions: [A.next()] });
   const body = (bd.value || []).filter((x) => x !== 'Weet ik niet').join(', ').toLowerCase();
-  const calm = Settings.p('calm');
+  let stim = true;
   for (let i = 0; i < 3; i++) {
     await ask({
       text: i === 0 ? ['Houd het beeld van je plek vast, en het fijne gevoel' + (body ? ' in je {body}.' : '.'), 'We doen een korte, langzame set.'] : ['Nog een korte set. Blijf bij je plek.'],
       vars: { body }, actions: [A.start()]
     });
-    await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Blijf bij je plek.', countdown: 0 });
-    const r = await ask({
-      text: ['Hoe voelt het nu?'],
-      input: { type: 'choices', options: [{ value: 'good', label: 'Prettig, of nog prettiger' }, { value: 'same', label: 'Hetzelfde' }, { value: 'bad', label: 'Minder prettig, of er kwam iets naars op' }] }
-    });
+    await resourceSet('Blijf bij je plek.');
+    const c = await askClarity('het beeld van je plek');
+    if (c === 'vague') { await imagineOnly(['Ga in gedachten nog eens naar {place}. Kijk, luister, voel. Maak het beeld groter en helderder. Adem rustig.'.replace('{place}', place)]); stim = false; break; }
+    const r = { value: c === 'neg' ? 'bad' : c === 'more' ? 'good' : 'same' };
     if (r.value === 'bad') {
       const b = await ask({
         text: ['Dan stoppen we de stimulatie hier. Dat gebeurt soms: een plek kan onverwacht aan iets anders doen denken.', 'Kies gerust een andere plek. Of laat deze plek alleen in je verbeelding sterker worden, zonder stimulatie.'],
@@ -168,8 +203,12 @@ async function exPlek(ctx) {
   }
   const w = await ask({ text: ['Welk woord past bij je plek? Een sleutelwoord, waarmee je er snel naartoe kunt.'], input: { type: 'text', placeholder: 'bijv. duinen, of rust', value: (prev && prev.word) || '', required: true }, actions: [A.next()] });
   const word = w.value;
-  await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, actions: [A.start()] });
-  await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Je woord, je plek.', countdown: 0 });
+  if (stim) {
+    await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, actions: [A.start()] });
+    await resourceSet('Je woord, je plek.');
+  } else {
+    await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, input: { type: 'timer', seconds: 20 }, actions: [A.next()] });
+  }
   Store.set('calmPlace', { place, word, feel, body, at: Date.now() });
   const pr = await ask({
     text: ['Wil je oefenen om er zelf naartoe te gaan?', 'Denk heel even aan iets kleins dat je irriteerde, niet meer dan een 2 of 3 op 10. Merk de irritatie op. Ga dan met je woord {word} naar je plek.'],
@@ -198,8 +237,7 @@ async function exElementen(ctx) {
     vars: cp ? { place: cp.place, word: cp.word } : {},
     actions: [A.start()]
   });
-  const calm = Settings.p('calm');
-  await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Laat het oplichten.', countdown: 0 });
+  await resourceSet('Laat het oplichten.');
   await stressEnd(ctx, 'Mooi.', 'Tip: draag een elastiekje of armbandje om je pols. Elke keer als je het ziet: check je spanning, en doe de vier elementen.');
 }
 
@@ -226,19 +264,19 @@ async function exKracht(ctx) {
       text: [what ? 'Haal {what} zo levendig mogelijk voor je. Wat zie je, wat hoor je?' : 'Haal het zo levendig mogelijk voor je. Wat zie je, wat hoor je?', 'Hoe voelt het in je lichaam? Waar voel je de kracht, de steun of de rust?'],
       vars: { what }, input: { type: 'timer', seconds: 20 }, actions: [A.start()]
     });
-    const calm = Settings.p('calm');
     let good = true;
     for (let i = 0; i < 4; i++) {
-      await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Voel het, en laat het groeien.', countdown: 0 });
+      await resourceSet('Voel het, en laat het groeien.');
       const r = await ask({
-        text: ['Hoe is het nu?'],
-        input: { type: 'choices', options: [{ value: 'more', label: 'Sterker of prettiger' }, { value: 'same', label: 'Hetzelfde' }, { value: 'neg', label: 'Er komt iets naars op' }, { value: 'enough', label: 'Goed zo' }] }
+        text: ['Hoe is het nu? Is het beeld even helder, of helderder?'],
+        input: { type: 'choices', options: CLARITY.slice(0, 3).concat([{ value: 'neg', label: 'Er komt iets naars op' }, { value: 'enough', label: 'Goed zo' }]) }
       });
       if (r.value === 'neg') {
         good = false;
         await ask({ text: ['Dan stoppen we hier. Een krachtbron mag alleen positief zijn.', 'Kies gerust een andere, of laat deze zonder tikken op je inwerken.'], actions: [A.next()] });
         break;
       }
+      if (r.value === 'vague') { await imagineOnly(); break; }
       if (r.value === 'enough' || (r.value === 'same' && i >= 1)) break;
     }
     if (good) team.push({ type: ty.value, what });
@@ -284,8 +322,7 @@ async function exWerkdag(ctx) {
   });
   const good = g.action === 'skip' ? '' : g.value;
   await ask({ text: [good ? 'Haal dat moment voor je: {good}. Voel het even.' : 'Haal dat moment voor je, en voel het even.', 'Druk op Start voor een korte, langzame set.'], vars: { good }, actions: [A.start()] });
-  const calm = Settings.p('calm');
-  await BLS.run({ living: true, profile: calm, cycles: calm.cycles, instruction: 'Voel wat er goed ging.', countdown: 0 });
+  await resourceSet('Voel wat er goed ging.');
   await ask({ title: 'Loslaten', text: ['Zeg in gedachten: mijn werk is klaar voor vandaag. De rest van de dag is van mij.'], actions: [A.next()] });
   const ev = await ask({ text: ['Wat ga je vanavond voor jezelf doen?'], input: { type: 'chips', options: LISTS.evening, other: true }, actions: [A.next()] });
   ctx.note = (ev.value || []).join(', ');
@@ -310,4 +347,127 @@ async function exPrikkels(ctx) {
     await ask({ text: ['Zoek een prikkelarme plek op, als dat kan. Drink wat water.', 'Probeer daarna de vier elementen. Overprikkeling zakt meestal vanzelf, als je je even afsluit.'], actions: [A.next('Afronden')] });
   }
   ctx.note = r.value === 'better' ? 'Het ging beter' : '';
+}
+
+/* ---------- 1.4.0: begeleide oefeningen met ademhaling en spieren ----------
+   Hier is de stimulatie ritme en houvast: het licht en de toon laten zien wat je doet en aan welke kant. */
+const ease = (u) => (1 - Math.cos(Math.PI * clamp(u, 0, 1))) / 2;
+
+/* Cyclisch zuchten (Balban e.a., 2023): twee keer inademen door de neus, een lange en een korte erachteraan,
+   dan lang uitademen door de mond. Bij elke uitademing glijden de toon en het licht naar de andere kant. */
+const SIGH = { inhale: 2.5, top: 1, exhale: 6.5 };
+function sighGuide(seconds) {
+  const cyc = SIGH.inhale + SIGH.top + SIGH.exhale;
+  const cues = [];
+  for (let n = 0; n * cyc < seconds; n++) {
+    const t = n * cyc, side = n % 2 === 0 ? -1 : 1;
+    cues.push({ at: t, kind: 'in', side, say: n < 3 ? 'Adem in door je neus.' : null });
+    cues.push({ at: t + SIGH.inhale, kind: 'top', side, say: n < 3 ? 'En nog een klein beetje.' : null });
+    cues.push({ at: t + SIGH.inhale + SIGH.top, kind: 'out', side, say: n < 3 ? 'Lang uit door je mond.' : null });
+  }
+  return {
+    seconds,
+    cues,
+    at(t) {
+      const n = Math.floor(t / cyc), u = t - n * cyc, side = n % 2 === 0 ? -1 : 1;
+      const instr = 'Twee keer in door je neus, lang uit door je mond.';
+      if (u < SIGH.inhale) { const b = 0.75 * ease(u / SIGH.inhale); return { x: side, word: 'Adem in', breath: b, scale: 0.9 + 0.2 * b, instr }; }
+      if (u < SIGH.inhale + SIGH.top) { const b = 0.75 + 0.25 * ease((u - SIGH.inhale) / SIGH.top); return { x: side, word: 'Nog een beetje in', breath: b, scale: 0.9 + 0.2 * b, instr }; }
+      const k = (u - SIGH.inhale - SIGH.top) / SIGH.exhale;
+      const b = 1 - ease(k);
+      return { x: side - 2 * side * ease(k), word: 'Lang uit', breath: b, scale: 0.9 + 0.2 * b, instr };
+    },
+    cue(abs, c, p) {
+      if (!p.soundOn) return;
+      const f = clamp(p.pitch || 330, 180, 620), o = { volume: p.volume, stereo: p.stereo };
+      if (c.kind === 'in') Sound.glide(abs, c.side, c.side, SIGH.inhale, Object.assign({ f0: f * 0.8, f1: f, level: 0.09 }, o));
+      else if (c.kind === 'top') Sound.glide(abs, c.side, c.side, SIGH.top + 0.1, Object.assign({ f0: f, f1: f * 1.19, level: 0.08 }, o));
+      else Sound.glide(abs, c.side, -c.side, SIGH.exhale, Object.assign({ f0: f * 1.19, f1: f * 0.67, level: 0.2 }, o));
+    }
+  };
+}
+
+async function exZuchten(ctx) {
+  ctx.before = await stressAsk('Hoeveel spanning voel je nu, van 0 tot 10?');
+  await ask({
+    title: 'Cyclisch zuchten',
+    text: ['Adem twee keer in door je neus: eerst een gewone, diepe inademing, en dan nog een korte erachteraan, tot je longen helemaal vol zijn.',
+      'Adem dan langzaam en helemaal uit door je mond, alsof je een lange zucht slaakt.',
+      'Bij elke uitademing glijden de toon en het licht naar de andere kant. Je volgt ze gewoon. We doen dit vijf minuten. Wordt je licht in je hoofd, adem dan een paar keer gewoon.'],
+    actions: [A.start()]
+  });
+  const base = Settings.p('calm');
+  const p = Object.assign({}, base, { motion: 'smooth', trail: false, path: 'horizontal', mode: base.mode === 'none' ? 'none' : 'ball' });
+  await BLS.run({ living: true, profile: p, seconds: 300, guide: sighGuide(300), countdown: 0 });
+  await stressEnd(ctx, 'Mooi.', 'Vijf minuten per dag is genoeg. Het werkt ook zonder app: twee keer in, lang uit.');
+}
+
+/* Verkorte progressieve spierontspanning: aanspannen (5 tellen) en loslaten, per lichaamsdeel, eerst links en dan rechts. */
+const PMR_STEPS = [
+  { side: -1, part: 'Linkerhand', tense: 'Maak een vuist met je linkerhand.' },
+  { side: 1, part: 'Rechterhand', tense: 'Maak een vuist met je rechterhand.' },
+  { side: -1, part: 'Linkerarm', tense: 'Buig je linkerarm en span je bovenarm aan.' },
+  { side: 1, part: 'Rechterarm', tense: 'Buig je rechterarm en span je bovenarm aan.' },
+  { side: 0, part: 'Schouders', tense: 'Trek je schouders op naar je oren.' },
+  { side: 0, part: 'Gezicht', tense: 'Frons, knijp je ogen dicht en trek je mondhoeken naar achteren.' },
+  { side: 0, part: 'Buik', tense: 'Span je buikspieren aan.' },
+  { side: -1, part: 'Linkerbeen', tense: 'Strek je linkerbeen een beetje en span je bovenbeen aan.' },
+  { side: 1, part: 'Rechterbeen', tense: 'Strek je rechterbeen een beetje en span je bovenbeen aan.' },
+  { side: -1, part: 'Linkervoet', tense: 'Trek de tenen van je linkervoet naar je toe.' },
+  { side: 1, part: 'Rechtervoet', tense: 'Trek de tenen van je rechtervoet naar je toe.' }
+];
+const PMR = { prep: 4, tense: 5, release: 12, rest: 30 };
+function pmrGuide() {
+  const step = PMR.prep + PMR.tense + PMR.release;
+  const total = PMR_STEPS.length * step + PMR.rest;
+  const cues = [];
+  PMR_STEPS.forEach((s, i) => {
+    const t = i * step;
+    cues.push({ at: t, kind: 'prep', side: s.side, say: s.part + '. ' + s.tense });
+    for (let c = 0; c < PMR.tense; c++) cues.push({ at: t + PMR.prep + c, kind: 'count', side: s.side, n: c });
+    cues.push({ at: t + PMR.prep + PMR.tense, kind: 'release', side: s.side, say: 'Laat los.' });
+  });
+  cues.push({ at: PMR_STEPS.length * step, kind: 'rest', side: 0, say: 'Voel je hele lichaam. Zwaar en warm. Adem rustig.' });
+  return {
+    seconds: total,
+    cues,
+    at(t) {
+      const i = Math.floor(t / step);
+      if (i >= PMR_STEPS.length) {
+        const prev = PMR_STEPS[PMR_STEPS.length - 1].side, k = (t - PMR_STEPS.length * step) / 4;
+        return { x: prev + (0 - prev) * ease(k), word: 'Voel je hele lichaam', glow: 0.6, instr: 'Voel je hele lichaam. Zwaar en warm. Adem rustig.' };
+      }
+      const s = PMR_STEPS[i], u = t - i * step, from = i === 0 ? s.side : PMR_STEPS[i - 1].side;
+      if (u < PMR.prep) return { x: from + (s.side - from) * ease(u / 2), word: s.part, glow: 0.6, instr: s.part + ': ' + s.tense.charAt(0).toLowerCase() + s.tense.slice(1) };
+      if (u < PMR.prep + PMR.tense) {
+        const c = Math.floor(u - PMR.prep) + 1;
+        return { x: s.side, word: 'Span aan … ' + c, glow: 0.7 + 0.06 * c, scale: 0.95 + 0.04 * c, instr: s.part + ': ' + s.tense.charAt(0).toLowerCase() + s.tense.slice(1) };
+      }
+      const k = (u - PMR.prep - PMR.tense) / PMR.release;
+      return { x: s.side, word: k < 0.4 ? 'Laat los' : 'Voel het verschil', glow: 1 - 0.45 * ease(k), scale: 1, instr: 'Laat los. Voel hoe de spanning wegstroomt.' };
+    },
+    cue(abs, c, p) {
+      if (!p.soundOn) return;
+      const f = clamp(p.pitch || 330, 180, 620), o = { volume: p.volume, stereo: p.stereo };
+      if (c.kind === 'count') Sound.count(abs, c.side, Object.assign({ pitch: f * (1 + c.n * 0.06) }, o));
+      else if (c.kind === 'release') Sound.glide(abs, c.side, c.side, 3.2, Object.assign({ f0: f * 1.2, f1: f * 0.75, level: 0.16 }, o));
+      else if (c.kind === 'rest') Sound.glide(abs, 0, 0, 5, Object.assign({ f0: f * 0.75, f1: f * 0.66, level: 0.12 }, o));
+    }
+  };
+}
+
+async function exPmr(ctx) {
+  ctx.before = await stressAsk('Hoeveel spanning voel je nu, van 0 tot 10?');
+  await ask({
+    title: 'Spierontspanning',
+    text: ['Ga gemakkelijk zitten of liggen. We gaan langs je lichaam: steeds span je één deel kort aan, vijf tellen, en dan laat je los.',
+      'Het licht en de toon staan aan de kant waar je mee bezig bent: links, rechts, of in het midden voor je hele lichaam.',
+      'Span niet te hard aan, ongeveer de helft van je kracht. Doet iets pijn, of heb je daar een blessure, sla dat deel dan over en adem gewoon rustig.'],
+    actions: [A.start()]
+  });
+  const base = Settings.p('calm');
+  const p = Object.assign({}, base, { motion: 'smooth', trail: false, path: 'horizontal', mode: base.mode === 'none' ? 'none' : 'ball' });
+  const g = pmrGuide();
+  await BLS.run({ living: true, profile: p, seconds: g.seconds, guide: g, countdown: 0 });
+  await stressEnd(ctx, 'Mooi.', 'Hoe vaker je oefent, hoe sneller je lichaam leert ontspannen. Eén keer per dag is genoeg.');
 }

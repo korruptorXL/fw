@@ -55,6 +55,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
   async function scenario(name, opts, fn) {
     if (ONLY && !ONLY.includes(name[0])) return;
     const ctx = await browser.newContext(Object.assign({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }, opts.ctx || {}));
+    await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
     if (opts.init) await ctx.addInitScript(opts.init);
     if (opts.seed !== null) {
       await ctx.addInitScript((d) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, opts.seed || SEED);

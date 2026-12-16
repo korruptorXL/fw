@@ -14,6 +14,7 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
   const browser = await chromium.launch();
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1120, height: 760 }, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
   await ctx.addInitScript((d) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, SEED);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
@@ -67,6 +68,7 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
   console.log('canvas', JSON.stringify(ms));
   // telefoon: storm en rust
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await ctx2.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
   await ctx2.addInitScript((d) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, SEED);
   const m = await ctx2.newPage();
   m.on('pageerror', (e) => errors.push(e.message));

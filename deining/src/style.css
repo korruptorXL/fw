@@ -123,6 +123,7 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 .ex-t{font-family:var(--serif);font-size:22px;line-height:1.2}
 .ex-d{color:var(--ink2);font-size:15px}
 .ex-m{color:var(--ink3);font-size:14px;margin-top:4px}
+.ex .ev{grid-column:2}
 .calm-note{margin-top:18px;color:var(--ink2)}
 
 /* sessie */
@@ -431,3 +432,31 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   .tick.on{animation:none}
   ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
+
+/* 1.4.0: extra taak (tik bij een hogere toon): een zachte kring in het midden */
+.bls-tap{position:absolute;left:50%;top:62%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,215,166,.0);pointer-events:none;opacity:0}
+.bls-tap.on{animation:blsTap .7s ease-out}
+.bls-tap.miss{border-color:rgba(200,215,230,.0)}
+@keyframes blsTap{0%{opacity:.9;transform:scale(.4);border-color:rgba(255,215,166,.75)}100%{opacity:0;transform:scale(1.3);border-color:rgba(255,215,166,0)}}
+.bls-tap.miss.on{animation-name:blsTapMiss}
+@keyframes blsTapMiss{0%{opacity:.6;transform:scale(.4);border-color:rgba(200,215,230,.45)}100%{opacity:0;transform:scale(1);border-color:rgba(200,215,230,0)}}
+@media (prefers-reduced-motion:reduce){.bls-tap.on{animation-duration:.01s}}
+/* 1.4.0: bewijs-labels */
+.ev{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;line-height:1;padding:5px 9px;border-radius:999px;margin-top:8px;width:max-content;background:rgba(255,255,255,.06);color:rgba(233,240,236,.86);border:1px solid rgba(255,255,255,.10)}
+.ev::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.9}
+.ev.ev-goed{color:#bff0de}.ev.ev-enig{color:#ffd7a6}.ev.ev-weinig{color:#c9c2d8}
+.ev-list{margin-top:28px}
+.ev-list h2{font-family:var(--serif);font-weight:500;font-size:22px;margin:0 0 6px}
+.ev-list details{border-top:1px solid rgba(255,255,255,.08);padding:10px 0}
+.ev-list summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ev-list summary .ev{margin-top:0}
+.ev-list details p{margin:8px 0 0;color:rgba(233,240,236,.8);line-height:1.5}
+.ev-list details a{color:var(--warm)}
+/* 1.4.0: terugblik na een dag of een week op het beginscherm */
+.fu{margin-top:18px;padding:16px 18px;border-radius:18px;background:rgba(255,215,166,.07);border:1px solid rgba(255,215,166,.18)}
+.fu h3{margin:0 0 4px;font-family:var(--serif);font-weight:500;font-size:20px}
+.fu p{margin:0 0 10px;color:rgba(233,240,236,.85)}
+.fu .ticks{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.fu .ticks button{min-width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:inherit;font:inherit;cursor:pointer}
+.fu .ticks button:hover,.fu .ticks button:focus-visible{background:rgba(255,215,166,.16)}
+.fu .fu-row{display:flex;gap:10px;flex-wrap:wrap}

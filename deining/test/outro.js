@@ -17,6 +17,7 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
   const errors = [];
   async function page(vp, extra = {}) {
     const ctx = await browser.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 1 }, extra));
+    await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
     await ctx.addInitScript((d) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, SEED);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));

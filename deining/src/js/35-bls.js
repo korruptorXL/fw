@@ -12,8 +12,13 @@ const BLS = (() => {
     $('#bls-pause').addEventListener('click', () => cur && cur.togglePause());
     window.addEventListener('resize', () => { if (cur) renderer.resize(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && cur && !cur.paused()) cur.togglePause(); });
+    /* Extra taak (hogere toon): tikken op het scherm of op de spatiebalk telt als reactie, niet als stop. */
+    el.addEventListener('pointerdown', (e) => {
+      if (cur && cur.tap && !e.target.closest('.bls-controls')) cur.tap();
+    });
     document.addEventListener('keydown', (e) => {
       if (!cur) return;
+      if (cur.tap && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); if (!e.repeat) cur.tap(); return; }
       if (e.code === 'Space' || e.key === 'Escape') { e.preventDefault(); cur.stop(); }
       else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); cur.togglePause(); }
     });
@@ -21,7 +26,11 @@ const BLS = (() => {
 
   /* opts: profile, cycles (set) of seconds (tijd) of geen van beide (tot stop),
      instruction, meta, breathing {inhale, exhale}, countdown,
-     mood: 'calm' | 'process' (verwerken: rustig decor) | 'install' (versterken: warm en gouden).
+     mood: 'calm' | 'process' (verwerken: rustig decor) | 'install' (versterken: warm en gouden),
+     task: extra taak bij verwerken: af en toe klinkt een toon hoger, en dan tik je (scherm of spatiebalk),
+     prelude: tekst tijdens het aftellen (EMDR 2.0: het naarste moment eerst scherp voor je halen),
+     guide: een begeleide oefening die zelf bepaalt waar het licht staat en wat er klinkt
+       { at(t) -> { x, word, instr, glow, breath }, cues: [{ at, ... }], cue(abs, c), seconds }.
      Elke set heeft een klein ritueel: het licht komt op uit zee en gaat aan het eind weer onder,
      terwijl de zee even stil wordt. Het tempo van de set zelf verandert daar niet door. */
   function run(opts) {
@@ -29,6 +38,10 @@ const BLS = (() => {
     return new Promise((resolve) => {
       const p = Object.assign({}, opts.profile);
       if (p.mode === 'none' && !p.soundOn && !p.haptic) p.soundOn = true;
+      const guide = opts.guide || null;
+      /* De extra taak heeft een toon nodig met een duidelijke toonhoogte. */
+      if (opts.task) { p.soundOn = true; if (['click', 'puff', 'sweep'].includes(p.sound)) p.sound = 'tone'; }
+      const task = opts.task ? { targets: [], hits: 0, falseAlarms: 0, gap: 6 + Math.floor(Math.random() * 5), since: 0 } : null;
       const prevFocus = document.activeElement;
       if (p.path === 'alternate') p.path = ['horizontal', 'diagUp', 'diagDown'][altIndex++ % 3];
       const totalHalves = opts.cycles ? opts.cycles * 2 : null;
@@ -43,10 +56,12 @@ const BLS = (() => {
       const instr = $('#bls-instr'), meta = $('#bls-meta'), count = $('#bls-count');
       const breath = $('#bls-breath'), pausedEl = $('#bls-paused'), bar = $('#bls-bar');
       const pauseBtn = $('#bls-pause');
-      instr.textContent = opts.instruction || followText(p);
+      instr.textContent = opts.instruction || (guide ? guide.at(0).instr : followText(p));
       instr.classList.remove('dim');
       meta.textContent = opts.meta || '';
-      breath.hidden = !opts.breathing;
+      breath.hidden = !opts.breathing && !guide;
+      breath.textContent = '';
+      breath.style.opacity = ''; breath.style.transform = '';
       pausedEl.hidden = true;
       bar.style.transform = 'scaleX(0)';
       bar.parentElement.hidden = duration == null;
@@ -64,12 +79,13 @@ const BLS = (() => {
       renderer.setScene({ mood, living, birds: false, palette: mood === 'install' && sea ? 'golden' : 'evening', sparkle: sea && mood !== 'process', clouds: !!opts.breathing });
       renderer.configure(p);
       renderer.resize();
+      if (guide) renderer.fixedX = guide.at(0).x;
       const ritual = livingOn() && duration != null;
       /* Golven op de maat: bij rust en versterken, niet bij verwerken (daar zo min mogelijk afleiding). */
       const waves = !!Settings.g().waves && mood !== 'process' && p.soundOn;
       const INTRO = ritual ? (mood === 'process' ? 0.7 : 1.2) : 0;
       const SINK = ritual ? (mood === 'process' ? 0.9 : 1.4) : 0;
-      if (duration != null) renderer.lastHit = duration - 0.05;
+      if (duration != null) renderer.lastHit = guide ? -1 : duration - 0.05;
       if (INTRO) renderer.emerge = 0;
       renderer.draw(0, INTRO ? 1 : 0);
       WakeLock.on();
@@ -77,6 +93,7 @@ const BLS = (() => {
       let t0 = null, pausedAt = null, pausedTotal = 0, nextHalf = 0, done = false, nextBreath = 0, sinking = false;
       const voiced = [];
       let raf = 0, timer = 0, startedSweep = false, lastShownSec = -1, dimTimer = 0, startedAmbient = false, lastSwell = -1;
+      let nextCue = 0, lastInstr = null, lastWord = null;
 
       const elapsed = () => {
         if (t0 == null) return 0;
@@ -108,10 +125,27 @@ const BLS = (() => {
           nextBreath++;
         }
       }
+      /* Begeleide oefening: de klanken en de stem op het juiste moment. */
+      function scheduleGuide(ahead) {
+        const cues = guide.cues || [];
+        for (let guard = 0; guard < 8 && nextCue < cues.length; guard++) {
+          const c = cues[nextCue];
+          if (c.at > ahead) break;
+          if (duration != null && c.at >= duration - 0.05) { nextCue = cues.length; break; }
+          const abs = t0 + pausedTotal + c.at;
+          if (useAudio() && guide.cue) guide.cue(abs, c, p);
+          if (c.say) {
+            const delay = Math.max(0, (abs - clock()) * 1000 - 60);
+            voiced.push(setTimeout(() => { if (!done && pausedAt == null) Speech.say([c.say]); }, delay));
+          }
+          nextCue++;
+        }
+      }
       function schedule() {
         if (pausedAt != null || done || t0 == null) return;
         const ahead = elapsed() + 0.16;
         scheduleBreath(ahead);
+        if (guide) { scheduleGuide(ahead); return; }
         for (let guard = 0; guard < 16; guard++) {
           if (totalHalves != null && nextHalf >= totalHalves) break;
           const th = hitTime(nextHalf, p);
@@ -119,7 +153,15 @@ const BLS = (() => {
           if (duration != null && th >= duration - 0.05) break;
           const side = nextHalf % 2 === 0 ? -1 : 1;
           const abs = t0 + pausedTotal + th;
-          if (useAudio() && p.soundOn && p.sound !== 'sweep') Sound.hit(abs, side, p, mood);
+          /* Extra taak: na een willekeurig aantal tikken (6 tot 10) klinkt er één een kwint hoger. */
+          let odd = false;
+          if (task) {
+            task.since++;
+            if (nextHalf >= 3 && task.since >= task.gap && (totalHalves == null || nextHalf < totalHalves - 1)) {
+              odd = true; task.since = 0; task.gap = 6 + Math.floor(Math.random() * 5); task.targets.push({ t: th, hit: false });
+            }
+          }
+          if (useAudio() && p.soundOn && p.sound !== 'sweep') Sound.hit(abs, side, odd ? Object.assign({}, p, { pitch: Math.min(p.pitch * 1.5, 1800) }) : p, mood);
           if (useAudio() && waves) Sound.swash(abs, side, p, 60 / p.bpm);
           if (p.haptic) {
             const delay = Math.max(0, (abs - clock()) * 1000);
@@ -153,12 +195,24 @@ const BLS = (() => {
           if (duration != null) a = Math.min(a, Math.max(0, (duration - t) / 0.45));
         }
         let bf = null;
+        if (guide) {
+          const g = guide.at(Math.min(t, duration ?? t));
+          if (!sinking) renderer.fixedX = g.x;
+          if (g.glow != null) a *= g.glow;
+          if (g.breath != null) bf = g.breath;
+          if (g.word !== lastWord) { lastWord = g.word; breath.textContent = g.word || ''; }
+          if (g.instr && g.instr !== lastInstr) {
+            if (lastInstr != null) { instr.textContent = g.instr; instr.classList.remove('dim'); clearTimeout(dimTimer); dimTimer = setTimeout(() => instr.classList.add('dim'), 4500); }
+            lastInstr = g.instr;
+          }
+          if (g.scale != null) breath.style.transform = 'scale(' + g.scale.toFixed(3) + ')';
+        }
         if (opts.breathing) {
           const bi0 = opts.breathing.inhale, bo0 = opts.breathing.exhale, ph0 = t % (bi0 + bo0);
           const lin = ph0 < bi0 ? ph0 / bi0 : 1 - (ph0 - bi0) / bo0;
           bf = (1 - Math.cos(Math.PI * lin)) / 2;
         }
-        renderer.draw(t, a, opts.breathing ? bf : null);
+        renderer.draw(t, a, opts.breathing || guide ? bf : null);
         if (startedAmbient && bf != null && Math.abs(bf - lastSwell) > 0.02) { Sound.setAmbientSwell(bf); lastSwell = bf; }
         if (startedSweep) Sound.setSweepPan(renderer.lastX);
         if (duration != null) {
@@ -233,6 +287,7 @@ const BLS = (() => {
           pausedTotal += clock() - pausedAt;
           pausedAt = null;
           if (opts.breathing) { const e2 = elapsed(); let n = 0; while (breathAt(n) < e2 - 0.001 && n < 100000) n++; nextBreath = n; }
+          if (guide) { const e2 = elapsed(), cs = guide.cues || []; let n = 0; while (n < cs.length && cs[n].at < e2 - 0.001) n++; nextCue = n; }
           if (startedSweep) Sound.setSweepOn(true);
           Sound.setAmbientLevel(1);
           pausedEl.hidden = true;
@@ -246,7 +301,7 @@ const BLS = (() => {
         clearInterval(timer);
         clearTimeout(dimTimer);
         voiced.forEach((x) => clearTimeout(x));
-        if (opts.breathing) Speech.stop();
+        if (opts.breathing || guide) Speech.stop();
         cancelAnimationFrame(raf);
         Sound.cancelAll();
         Sound.stopSweep(0.3);
@@ -258,16 +313,27 @@ const BLS = (() => {
         cur = null;
         if (!Session.isOpen()) WakeLock.off();
         try { if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true }); } catch (e) { /* niets */ }
-        resolve({ completed, elapsed: t, halves: nextHalf });
+        resolve({ completed, elapsed: t, halves: nextHalf, task: task ? { targets: task.targets.length, hits: task.hits, falseAlarms: task.falseAlarms } : null });
+      }
+
+      /* Tik bij de extra taak: telt als raak als hij binnen anderhalve seconde na een hogere toon komt. */
+      function tap() {
+        if (done || t0 == null || pausedAt != null || sinking) return;
+        const t = elapsed();
+        const hit = task.targets.find((x) => !x.hit && t - x.t >= -0.05 && t - x.t <= 1.5);
+        if (hit) { hit.hit = true; task.hits++; } else task.falseAlarms++;
+        const fx = $('#bls-tap');
+        if (fx) { fx.classList.remove('on', 'miss'); void fx.offsetWidth; fx.classList.add('on'); if (!hit) fx.classList.add('miss'); }
       }
 
       /* Stop werkt altijd meteen. Tijdens het ondergaan is de set al af, dus telt hij als afgerond. */
-      cur = { stop: () => finish(sinking), togglePause, paused: () => pausedAt != null };
+      cur = { stop: () => finish(sinking), togglePause, paused: () => pausedAt != null, tap: task ? tap : null };
 
       const cd = opts.countdown ?? p.countdown ?? 0;
       if (cd > 0) {
         (async () => {
           count.hidden = false;
+          if (opts.prelude) instr.textContent = opts.prelude;
           for (let i = cd; i > 0; i--) {
             if (done) break;
             count.textContent = String(i);
@@ -275,6 +341,7 @@ const BLS = (() => {
             await sleep(750);
           }
           count.hidden = true;
+          if (opts.prelude) instr.textContent = opts.instruction || followText(p);
           begin();
         })();
       } else {

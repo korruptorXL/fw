@@ -11,6 +11,7 @@ const wait = (p, ms) => p.waitForTimeout(ms);
 
 async function open(browser, speech) {
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
   await ctx.addInitScript((speech) => {
     window.AudioContext = undefined; window.webkitAudioContext = undefined;
     const seed = { accepted: { at: 1, v: 1 }, introSeen: true, testDone: true, settings: { general: { speech, reveal: true } } };

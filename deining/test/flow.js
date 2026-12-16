@@ -18,6 +18,7 @@ const fast = {
   const errors = [];
   async function newPage(viewport, seed) {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
     await ctx.addInitScript((s) => {
       if (s && !sessionStorage.getItem('seeded')) {
         sessionStorage.setItem('seeded', '1');

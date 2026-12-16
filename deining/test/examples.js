@@ -13,6 +13,7 @@ const seed = {
   const errors = [];
   async function open(vp, s) {
     const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
     await ctx.addInitScript((d) => { if (d && !sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, s);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
