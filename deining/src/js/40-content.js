@@ -42,6 +42,14 @@ const LISTS = {
     { id: 'behandeling', label: 'Ik ben in behandeling bij een psycholoog of psychiater' },
     { id: 'licht', label: 'Ik heb epilepsie, ben gevoelig voor lichtflitsen of heb oogklachten' },
     { id: 'lichaam', label: 'Ik heb ernstige hart- of andere lichamelijke klachten waarbij heftige emoties een risico zijn' }
+  ],
+  /* PC-PTSD-5 (Prins e.a., 2016), eigen vertaling. Elke vraag begint met: Heb je in de afgelopen maand… */
+  pcptsd: [
+    'nachtmerries gehad over wat er gebeurde, of eraan gedacht terwijl je dat niet wilde?',
+    'erg je best gedaan om er niet aan te denken, of situaties vermeden die je eraan deden denken?',
+    'je steeds op je hoede gevoeld, waakzaam, of schrok je snel?',
+    'je verdoofd gevoeld, of los van mensen, bezigheden of je omgeving?',
+    'je schuldig gevoeld, of kon je niet ophouden jezelf of anderen de schuld te geven van wat er gebeurde, of van de problemen die erdoor kwamen?'
   ]
 };
 
@@ -111,6 +119,9 @@ const T = {
   ],
   heavier: ['We maken de taak zwaarder: het tempo gaat omhoog en de tonen gaan mee.', 'Hoe drukker je werkgeheugen het heeft, hoe minder ruimte er overblijft voor de spanning van de herinnering.'],
   heavierInstr: 'Zwaarder nu. Volg het zo goed als je kunt.',
+  taskOption: { value: 'task', label: 'Een extra taak erbij', hint: 'tik als een toon hoger klinkt' },
+  taskIntro: ['We geven je werkgeheugen iets extra’s te doen. Af en toe klinkt er een toon hoger dan de rest: tik dan op het scherm of op de spatiebalk.', 'Mis je er een, geen probleem. Het gaat om de drukte in je hoofd, niet om een score. Houd het voorval erbij.'],
+  taskInstr: 'Blijf bij het voorval.',
   bodyFocus: ['Waar voel je het nu het meest in je lichaam?', 'Richt je aandacht daar helemaal op. Je hoeft het niet weg te duwen.'],
   bodyInstr: 'Blijf bij het gevoel in je lichaam.',
   questionIntro: 'Hier is een vraag. Je hoeft er niet hard over na te denken.',

@@ -288,7 +288,7 @@ class BlsRenderer {
     /* mood: 'calm' (tot rust komen), 'process' (verwerken: rustig decor), 'install' (versterken: warm en gouden).
        emerge: 1 = licht boven water, 0 = onder water (opkomen en ondergaan). hush: 0..1, de zee wordt stil en donker.
        hold: tijdstip waarop de beweging stilstaat (na de laatste heen-en-weer). */
-    this.mood = 'calm'; this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = [];
+    this.mood = 'calm'; this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = []; this.fixedX = null;
   }
   configure(p) { this.p = Object.assign({}, p); this.dirty = true; }
   setScene(o) {
@@ -298,7 +298,7 @@ class BlsRenderer {
     if (o.clouds !== undefined) this.cloudsOn = !!o.clouds;
     if (o.palette) this.palName = o.palette;
     if (o.mood) this.mood = o.mood;
-    this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = [];
+    this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = []; this.fixedX = null;
     this.flock = null;
     this.dirty = true;
   }
@@ -690,7 +690,9 @@ class BlsRenderer {
       g.fillRect(0, 0, this.W, this.H);
     }
     const tm = this.hold != null ? Math.min(t, this.hold) : t;
-    const m = motion(tm, p);
+    /* Bij een begeleide oefening (cyclisch zuchten, spierontspanning) bepaalt de oefening zelf waar het licht staat. */
+    const fx = this.fixedX;
+    const m = fx != null ? { x: fx, prev: fx, k: fx < 0 ? 0 : 1, u: 0.2, fade: 1 } : motion(tm, p);
     this.lastX = m.x;
     const { cx, cy, ax, ay } = this.geom();
     if (p.mode === 'none') this.drawNone(m, alpha);
@@ -711,7 +713,7 @@ class BlsRenderer {
       this.stampSprite(this.sprite, x2, y2, alpha * m.fade, flap);
       return;
     }
-    if (p.trail) {
+    if (p.trail && this.fixedX == null) {
       for (let i = 5; i >= 1; i--) {
         const mm = motion(Math.max(0, t - i * 0.04), p);
         const [x, y] = this.pathPos(mm, cx, cy, ax, ay);
@@ -726,7 +728,7 @@ class BlsRenderer {
       const e = em * em * (3 - 2 * em);
       alpha *= Math.min(1, e * 1.4);
       if (this.p.bg === 'sea') y += (1 - e) * p.size * 0.95;
-    } else if (lively && p.motion !== 'jump' && !p.trail) {
+    } else if (lively && p.motion !== 'jump' && !p.trail && this.fixedX == null) {
       this.drawStreak(t, cx, cy, ax, ay, alpha);
     }
     if (this.reflect && this.refl) {

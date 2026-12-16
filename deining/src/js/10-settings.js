@@ -18,7 +18,9 @@ const PROFILE_DEFAULTS = {
     soundOn: true, sound: 'tone', pitch: 440, length: 110, volume: 60, stereo: 100,
     ambient: 'none', ambientVolume: 25,
     bpm: 120, cycles: 24, countdown: 3, fade: true,
-    haptic: false, hapticMs: 20
+    haptic: false, hapticMs: 20,
+    /* 1.4.0: extra taak bij alleen geluid (tik bij een hogere toon), en sets in EMDR 2.0-stijl (30 seconden, eerst de spanning opzoeken) */
+    toneTask: true, emdr2: false
   }
 };
 

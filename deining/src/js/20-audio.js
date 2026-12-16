@@ -332,6 +332,41 @@ const Sound = (() => {
     } catch (e) { /* niets */ }
   }
 
+  /* Een zachte toon die van de ene naar de andere kant glijdt (cyclisch zuchten: de lange uitademing).
+     Ook te gebruiken op één plek (from = to), voor het loslaten bij spierontspanning. */
+  function glide(t, from, to, dur, o = {}) {
+    if (!ctx) return;
+    t = Math.max(t, ctx.currentTime + 0.01);
+    const vol = ((o.volume ?? 55) / 100) * (o.level ?? 0.22);
+    const f0 = o.f0 || 330, f1 = o.f1 || f0;
+    const width = (o.stereo ?? 100) / 100;
+    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const g = ctx.createGain();
+    const lp = biquad('lowpass', 1400);
+    lp.connect(g);
+    if (pn) {
+      pn.pan.setValueAtTime(clamp(from * width, -1, 1), t);
+      pn.pan.linearRampToValueAtTime(clamp(to * width, -1, 1), t + dur);
+      g.connect(pn); pn.connect(master);
+    } else g.connect(master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.6, dur * 0.2));
+    g.gain.setValueAtTime(Math.max(0.0002, vol), t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    [[1, 1, 'sine'], [2.003, 0.12, 'sine'], [0.5, 0.25, 'triangle']].forEach(([m, a, type]) => {
+      const og = ctx.createGain(); og.gain.value = a; og.connect(lp);
+      const x = ctx.createOscillator(); x.type = type;
+      x.frequency.setValueAtTime(f0 * m, t);
+      x.frequency.exponentialRampToValueAtTime(f1 * m, t + dur);
+      x.connect(og); x.start(t); x.stop(t + dur + 0.08); track(x);
+    });
+  }
+  /* Eén zachte tel aan één kant (spierontspanning: aanspannen). */
+  function count(t, side, o = {}) {
+    if (!ctx) return;
+    hit(t, side, { soundOn: true, sound: 'tone', pitch: o.pitch || 392, length: 140, volume: o.volume ?? 55, stereo: o.stereo ?? 100 }, 'calm');
+  }
+
   function cancelAll() {
     live.forEach((n) => { try { n.stop(); } catch (e) { /* niets */ } });
     live.clear();
@@ -347,5 +382,5 @@ const Sound = (() => {
     return true;
   }
 
-  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
+  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, glide, count, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
 })();

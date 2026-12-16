@@ -224,10 +224,67 @@ const Session = (() => {
 })();
 
 /* ---------- Beginscherm ---------- */
+/* ---------- 1.4.0: terugblik na een dag en na een week ----------
+   Na een afgeronde sessie vraagt het beginscherm de volgende dag, en na een week, hoe storend het voorval nu is.
+   Studies meten het effect ook pas bij de follow-up; is het weer opgelopen, dan stelt Deining een vervolgsessie voor. */
+const FollowUp = {
+  later: new Set(),
+  dayStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); },
+  due(now = Date.now()) {
+    for (const e of Journal.all()) {
+      if (e.kind !== 'emdr' || e.status !== 'afgerond' || !e.endedAt) continue;
+      const age = now - e.endedAt;
+      if (age > 30 * 86400000) continue;
+      if (this.later.has(e.id)) continue;
+      if (e.fu7 == null && age >= 7 * 86400000) return { e, kind: 'week' };
+      if (e.fu1 == null && e.fu7 == null && age < 7 * 86400000 && this.dayStart(now) > this.dayStart(e.endedAt)) return { e, kind: 'day' };
+    }
+    return null;
+  },
+  save(d, v) {
+    const patch = d.kind === 'week' ? { fu7: v, fu7At: Date.now() } : { fu1: v, fu1At: Date.now() };
+    if (d.kind === 'week' && d.e.fu1 == null) patch.fu1 = -1;
+    Journal.update(d.e.id, patch);
+  }
+};
+function followUpHtml(d) {
+  const ago = d.kind === 'week' ? 'Een week geleden' : FollowUp.dayStart(Date.now()) - FollowUp.dayStart(d.e.endedAt) <= 86400000 ? 'Gisteren' : 'Een paar dagen geleden';
+  return '<section class="fu" id="fu" aria-labelledby="fu-h"><h3 id="fu-h">Terugblik</h3>' +
+    '<p>' + ago + ' werkte je aan ' + esc(d.e.label || 'een voorval') + '. Denk daar even aan. Hoe storend is het nu, van 0 tot 10?</p>' +
+    '<div class="ticks" role="group" aria-label="Hoe storend, van 0 tot 10">' + Array.from({ length: 11 }, (_, i) => '<button type="button" data-fu="' + i + '">' + i + '</button>').join('') + '</div>' +
+    '<div class="fu-row"><button type="button" class="link-btn" data-fu-later>Nu niet</button><button type="button" class="link-btn" data-fu-never>Niet meer vragen</button></div></section>';
+}
+function bindFollowUp(root, d) {
+  const box = $('#fu', root);
+  if (!box) return;
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.fuLater != null) { FollowUp.later.add(d.e.id); box.remove(); return; }
+    if (b.dataset.fuNever != null) { Journal.update(d.e.id, { fu1: d.e.fu1 ?? -1, fu7: -1 }); box.remove(); return; }
+    if (b.dataset.fu != null) {
+      const v = +b.dataset.fu, end = d.e.sudEnd ?? 0;
+      FollowUp.save(d, v);
+      if (v >= 2 && v > end) {
+        box.innerHTML = '<h3>Terugblik</h3><p>Het is weer wat opgelopen: aan het eind was het een ' + end + ', nu een ' + v + '. Dat komt voor. Een vervolgsessie helpt vaak om het af te maken.</p>' +
+          '<div class="fu-row"><button type="button" class="btn primary sm" data-fu-go>Verder met dit voorval</button><button type="button" class="btn ghost sm" data-fu-later>Later</button></div>';
+        const go = $('[data-fu-go]', box);
+        go.addEventListener('click', () => {
+          if (!Store.get('accepted', null)) { App.go('disclaimer', { first: true }); return; }
+          runProtocol({ followUp: { id: d.e.id, value: v } });
+        });
+      } else {
+        box.innerHTML = '<h3>Terugblik</h3><p>' + (v <= end ? 'Fijn: het is rustig gebleven. ' : 'Het is ongeveer gebleven waar het was. ') + 'Aan het eind was het een ' + end + ', nu een ' + v + '. Het staat in je logboek.</p>';
+      }
+    }
+  });
+}
+
 const HOME_PROFILE = Object.assign({}, PROFILE_DEFAULTS.calm, { bpm: 24, size: 24, glow: 85, shape: 'glow', color: '#ffd7a6', width: 64, trail: false, edgePause: 500, bg: 'sea', mode: 'ball', path: 'horizontal', offsetY: 0 });
 
 function renderHome(root) {
   const last = Journal.lastEmdr();
+  const fu = FollowUp.due();
   const lastLine = last
     ? '<span class="m-last">Vorige keer: ' + esc(last.label) + (last.sudStart != null ? ', spanning ' + last.sudStart + ' naar ' + (last.sudEnd ?? '?') : '') + '</span>'
     : '';
@@ -243,12 +300,13 @@ function renderHome(root) {
     '<div class="wrap modules">' +
     '<button type="button" class="module" data-go="calm"><span class="m-ico">' + ICON.wave + '</span><h2>Tot rust komen</h2>' +
     '<p>Bij overprikkeling of na een drukke werkdag. Bewegend licht, tonen links en rechts, de vlinderknuffel en meer.</p>' +
-    '<span class="m-meta">7 oefeningen, 2 tot 15 minuten</span><span class="m-go">' + ICON.chevron + '</span></button>' +
+    '<span class="m-meta">9 oefeningen, 2 tot 15 minuten</span><span class="m-go">' + ICON.chevron + '</span></button>' +
     '<button type="button" class="module emdr" data-start="emdr"><span class="m-ico">' + ICON.lights + '</span><h2>Een klein voorval verwerken</h2>' +
     '<p>Zelf-EMDR voor iets kleins, zoals een vervelend gesprek met een patiënt of collega. Ook voor iets waar je tegen opziet, met flashforward.</p>' +
     '<span class="m-meta">Stap voor stap, 20 tot 45 minuten</span>' + lastLine + '<span class="m-go">' + ICON.chevron + '</span></button>' +
     '</div>' +
     '<p class="wrap modules-note">Twijfel je of iets klein genoeg is om zelf te verwerken? <button type="button" class="link-btn" data-go="examples">Bekijk voorbeelden</button></p>' +
+    (fu ? '<div class="wrap">' + followUpHtml(fu) + '</div>' : '') +
     '<div class="wrap quick"><h3>Meteen beginnen</h3><div class="quick-row">' +
     '<button type="button" class="qbtn" data-calm="vlinder">Vlinderknuffel<span>3 minuten tikken</span></button>' +
     '<button type="button" class="qbtn" data-calm="prikkels">Overprikkeld<span>ogen dicht, tonen</span></button>' +
@@ -259,6 +317,7 @@ function renderHome(root) {
     '</section>';
   const pal = paletteNow();
   const prof = Object.assign({}, HOME_PROFILE, { color: PALETTES[pal].orb, glow: pal === 'night' ? 60 : HOME_PROFILE.glow });
+  if (fu) bindFollowUp(root, fu);
   App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.68, living: livingOn(), birds: livingOn(), palette: pal });
 }
 
@@ -270,9 +329,10 @@ function renderCalmMenu(root) {
     '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button>' +
     '<h1>Tot rust komen</h1><p>Kies wat nu past. Alle oefeningen werken met langzame, rustige stimulatie. Je kunt licht, tonen en tempo aanpassen bij <button type="button" class="link-btn" data-go="settings" data-tab="calm">Instellingen</button>.</p></header>' +
     '<div class="wrap ex-grid">' +
-    CALM.map((e) => '<button type="button" class="ex" data-calm="' + e.id + '"><span class="ex-ico">' + EX_ICON[e.id] + '</span><span class="ex-t">' + esc(e.name) + '</span><span class="ex-d">' + esc(e.desc) + '</span><span class="ex-m">' + esc(e.mins) + '</span></button>').join('') +
+    CALM.map((e) => '<button type="button" class="ex" data-calm="' + e.id + '"><span class="ex-ico">' + EX_ICON[e.id] + '</span><span class="ex-t">' + esc(e.name) + '</span><span class="ex-d">' + esc(e.desc) + '</span><span class="ex-m">' + esc(e.mins) + '</span>' + (EVIDENCE[e.id] ? evLabel(EVIDENCE[e.id].level) : '') + '</button>').join('') +
     '</div>' +
     (cp && cp.place ? '<p class="wrap calm-note">Je rustige plek: ' + esc(cp.place) + (cp.word ? ', met het woord ' + esc(cp.word) : '') + '.</p>' : '') +
+    evListHtml(CALM.map((e) => [e.id, e.name])) +
     '</section>';
 }
 
@@ -355,6 +415,14 @@ function renderProfile(body, name) {
     (name === 'process' ? '<p class="hint">Bij het versterken van de helpende gedachte en het toekomstbeeld gaat het licht vanzelf ongeveer half zo snel, met hooguit ' + INSTALL_CYCLES + ' keer heen en weer. Zo blijft de gedachte helder.</p>' : '') +
     ctlSeg('countdown', 'Aftellen voor een set', OPT.countdown, p) + ctlToggle('fade', 'Zacht beginnen en eindigen', p) +
     '</section>' +
+    (name === 'process'
+      ? '<section class="set-sec"><h2>Het werkgeheugen meer belasten</h2>' +
+        ctlToggle('toneTask', 'Extra taak bij alleen geluid', p) +
+        '<p class="hint">Zonder beeld klinkt af en toe een toon hoger dan de rest. Tik dan op het scherm of op de spatiebalk. Alleen tonen horen belast je werkgeheugen minder dan het licht volgen, en werkt daardoor minder sterk. Met een taak erbij komt het dichter bij het effect van oogbewegingen. ' + evLabel('enig') + '</p>' +
+        ctlToggle('emdr2', 'Sets in EMDR 2.0-stijl', p) +
+        '<p class="hint">Elke set duurt 30 seconden, en vlak ervoor haal je het naarste moment extra scherp voor je. In een studie met 62 deelnemers gaf dat even veel effect met minder sets, maar niet in minder tijd. Een studie met patiënten loopt nog. ' + evLabel('weinig') + '</p>' +
+        '</section>'
+      : '') +
     (window.deiningNative ? '' : '<section class="set-sec"><h2>Trillen</h2>' + ctlToggle('haptic', 'Trillen bij elke tik', p) +
     (Haptics.supported ? '' : '<p class="hint">Deze browser kan niet trillen. Op Android werkt het meestal wel.</p>') +
     ctlRange('hapticMs', 'Sterkte', 10, 80, 5, p, FMT.hapticMs) + '</section>') +
@@ -593,7 +661,11 @@ function renderJournal(root) {
       if (e.emotions && e.emotions.length) det.push(['Gevoel', e.emotions.join(', ')]);
       if (e.body && e.body.length) det.push(['Lichaam', e.body.join(', ')]);
       det.push(['Sets', String(e.sets || 0)]);
+      if (e.fu1 != null && e.fu1 >= 0) det.push(['Na een dag', 'spanning ' + e.fu1]);
+      if (e.fu7 != null && e.fu7 >= 0) det.push(['Na een week', 'spanning ' + e.fu7]);
       if (e.reeval != null && e.reeval >= 0) det.push(['Bij terugblik', 'spanning ' + e.reeval]);
+      if (e.task && e.task.targets) det.push(['Extra taak', e.task.hits + ' van de ' + e.task.targets + ' hogere tonen opgemerkt']);
+      if (e.emdr2) det.push(['Soort sets', 'EMDR 2.0-stijl, 30 seconden']);
       (e.notes || []).forEach((n) => det.push([n.final ? 'Notitie' : 'Na set ' + n.set, n.text]));
       return '<li class="j-item"><div class="j-top"><span>' + esc(when) + '</span><span>' + (e.type === 'flashforward' ? 'Flashforward' : 'Verwerken') + ', ' + esc(statusWord[e.status] || e.status || '') + '</span></div>' +
         '<h3>' + esc(e.label || 'Voorval') + '</h3>' + seaTile(e.sudHistory && e.sudHistory.length > 1 ? e.sudHistory.concat(e.sudEnd != null && e.sudHistory[e.sudHistory.length - 1] !== e.sudEnd ? [e.sudEnd] : []) : [e.sudStart, e.sudEnd], 10, e.id) + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
@@ -631,7 +703,15 @@ function renderHelp(root) {
     ['Parnell, L. (2008). Tapping In.', 'Krachtbronnen aantikken met bilaterale stimulatie.', 'https://www.soundstrue.com/products/tapping-in-1'],
     ['Logie, R. & De Jongh, A. (2014). The Flashforward Procedure: Confronting the catastrophe. Journal of EMDR Practice and Research, 8(1).', 'Het ergste toekomstbeeld verwerken.', 'https://research.vu.nl/en/publications/the-flashforward-procedure-confronting-the-catastrophe/'],
     ['Van Veen, S., Engelhard, I. & Van den Hout, M. (2016). The effects of eye movements on emotional memories.', 'Werkgeheugen: waarom een drukke taak een herinnering minder heftig maakt.', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4933790/'],
-    ['Waterman, L. & Cooper, J. (2020). Self-administered EMDR therapy. BJPsych Open.', 'Over het beperkte onderzoek naar zelf-EMDR en de risico’s.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7576659']
+    ['Waterman, L. & Cooper, J. (2020). Self-administered EMDR therapy. BJPsych Open.', 'Over het beperkte onderzoek naar zelf-EMDR en de risico’s.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7576659'],
+    ['Van den Hout, M. e.a. (2012, 2013). Tones inferior to eye movements in the EMDR treatment of PTSD.', 'Alleen tonen werkt minder sterk dan oogbewegingen. Daarom de extra taak bij alleen geluid.', 'https://pubmed.ncbi.nlm.nih.gov/23892070/'],
+    ['Van Schie, K. e.a. (2016). Blurring emotional memories using eye movements.', 'Hoe zwaarder de taak, hoe sterker het effect.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4933794'],
+    ['Matthijssen, S. e.a. (2021). EMDR 2.0 tegenover gewone EMDR.', 'Even veel effect met minder sets, niet in minder tijd. De keuze voor sets in EMDR 2.0-stijl.', 'https://doaj.org/article/0cf2ea4903c44260ab130b92e8d9448b'],
+    ['Prins, A. e.a. (2016). The Primary Care PTSD Screen for DSM-5 (PC-PTSD-5).', 'De vijf screeningsvragen voor het verwerken (eigen vertaling). Bij 3 of meer keer ja raadt Deining een therapeut aan.', 'https://www.ptsd.va.gov/professional/assessment/screens/pc-ptsd.asp'],
+    ['Hornsveld, H. e.a. (2011). Eye movements during recall of positive memories.', 'Snelle sets maken ook een fijne herinnering vager. Daarom korte sets bij een krachtbron of rustige plek.', 'https://www.emdria.org/?p=55667'],
+    ['Balban, M. e.a. (2023). Brief structured respiration practices enhance mood and reduce physiological arousal.', 'Cyclisch zuchten.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947'],
+    ['Fincham, G. e.a. (2023). Effect of breathwork on stress and mental health: a meta-analysis.', 'Ademhalingsoefeningen verminderen stress een beetje.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9828383/'],
+    ['Manzoni, G. e.a. (2008). Relaxation training for anxiety: a ten-years systematic review with meta-analysis.', 'Spierontspanning en andere ontspanningstraining tegen angst.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2427027/']
   ];
   root.innerHTML =
     '<section class="page help">' +
@@ -645,7 +725,9 @@ function renderHelp(root) {
     '<li>Als je je vaak wazig, verdoofd of onwerkelijk voelt.</li></ul>' +
     '<p>Begin bij je huisarts of de praktijkondersteuner ggz. EMDR-therapeuten vind je in het register van de Vereniging EMDR Nederland, op <a href="https://www.emdr.nl" target="_blank" rel="noopener">emdr.nl</a>.</p></article>' +
     '<article><h2>Hoe werkt het?</h2><p>Als je een nare herinnering voor je haalt en tegelijk iets doet wat je werkgeheugen bezighoudt, zoals een licht volgen of tonen links en rechts horen, wordt de herinnering minder levendig en minder emotioneel. Dat is in veel onderzoek gevonden. Dat geldt ook voor iets fijns: een snelle set maakt ook een helpende gedachte of een prettig beeld vager. Daarom gaan de rustige oefeningen en het versterken van de helpende gedachte juist met langzame, korte sets.</p>' +
-    '<p>Zelf-EMDR is weinig onderzocht. Daarom is Deining alleen bedoeld voor kleine, afgebakende voorvallen, en zit er veel ruimte in om te pauzeren en zorgvuldig af te sluiten.</p></article>' +
+    '<p>Zelf-EMDR is weinig onderzocht. Daarom is Deining alleen bedoeld voor kleine, afgebakende voorvallen, met screeningsvragen vooraf, en zit er veel ruimte in om te pauzeren en zorgvuldig af te sluiten. Na een afgeronde sessie vraagt Deining de volgende dag en na een week hoe het ermee staat.</p>' +
+    '<p>Bij elke rustoefening staat hoe goed die is onderzocht. Het sterkste bewijs voor ontspanning is er voor ademhalingsoefeningen en spierontspanning, niet voor het licht en de tonen zelf.</p></article>' +
+    '<article class="wide">' + evListHtml([['emdr', 'Een klein voorval verwerken']].concat(CALM.map((e) => [e.id, e.name]))).replace('class="wrap ev-list"', 'class="ev-list"') + '</article>' +
     '<article><h2>Waar is het voor?</h2><p>Verwerken is bedoeld voor kleine, afgebakende voorvallen. Een goed voorval heeft dit:</p><ul>' +
     EXAMPLES.criteria.map((c) => '<li>' + esc(c) + '</li>').join('') +
     '</ul><p><button type="button" class="btn ghost sm" data-go="examples">Bekijk voorbeelden</button></p></article>' +
