@@ -682,7 +682,7 @@ class BlsRenderer {
     g.drawImage(this.bgCanvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.time = t;
-    if (p.bg === 'sea') { this.drawLiving(t, breath); this.drawBirds(t); this.drawMotes(t); }
+    if (p.bg === 'sea') { this.drawLiving(t, breath); this.drawBirds(t); this.drawMotes(t); this.drawLanterns(t); this.drawTouches(t); }
     if (this.cloudsOn && breath != null && p.mode !== 'none') this.drawClouds(t, breath);
     if (this.hush > 0.002) {
       g.globalAlpha = 1;
@@ -816,6 +816,7 @@ function startPreview(canvas, profile, opts = {}) {
   };
   if (still) drawStill(); else raf = requestAnimationFrame(loop);
   return {
+    renderer: r,
     update(p) { r.configure(p); if (still) drawStill(); },
     stop() { stopped = true; cancelAnimationFrame(raf); ro.disconnect(); }
   };

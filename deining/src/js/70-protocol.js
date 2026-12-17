@@ -43,18 +43,23 @@ function calmProfile(s) {
   if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
   return p;
 }
-/* Versterken (de helpende gedachte en het toekomstbeeld): hetzelfde licht als bij verwerken, maar ongeveer
-   half zo snel en kort. Snelle sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte
-   of een fijn beeld vager. Verwerken gaat dus snel, versterken langzaam. */
-const INSTALL_CYCLES = 10;
-function installProfile(s) {
+/* Versterken (de helpende gedachte, het toekomstbeeld, het fijne gevoel): ongeveer half zo snel als verwerken,
+   en vooral kort. Snelle of lange sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte of
+   een fijn beeld vager (Hornsveld e.a., 2011). Korn en Leeds (2002) gebruiken bij versterken korte, langzame sets.
+   1.5.0: zes langzame bewegingen (drie keer heen en weer, zo'n 6 seconden), zonder aftellen; het toekomstfilmpje
+   krijgt er acht, zodat het filmpje van begin tot eind past. Daarvoor waren het er 20, plus aftellen: ruim 25 s. */
+const INSTALL_PASSES = 6;
+const FUTURE_PASSES = 8;
+const INSTALL_CYCLES = INSTALL_PASSES / 2;
+function installProfile(s, passes) {
   const p = Object.assign({}, Settings.p('process'));
   if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
   p.bpm = clamp(Math.round(p.bpm / 2), 48, 72);
-  p.cycles = Math.min(p.cycles, INSTALL_CYCLES);
+  p.cycles = Math.max(2, Math.round((passes || INSTALL_PASSES) / 2));
+  p.countdown = 0;
   return p;
 }
-const slowSet = (s) => ({ profile: installProfile(s), tag: 'langzaam' });
+const slowSet = (s, passes) => ({ profile: installProfile(s, passes), tag: 'kort, langzaam', countdown: 0 });
 
 /* 1.4.0: extra taak (Van den Hout e.a., 2012 en 2013; Van Schie e.a., 2016). Alleen tonen belast het werkgeheugen
    minder dan oogbewegingen. Met een kleine taak erbij (tik als een toon hoger klinkt) komt de belasting dichter bij
@@ -111,7 +116,7 @@ async function runProtocol(opts = {}) {
   }
   /* Na afronden: even een rustig slotbeeld (zonsopgang, of nacht na zorgvuldig afsluiten). */
   if (s.outro) {
-    try { await Outro.play({ mode: s.outro, line: outroLine(s.outro === 'night' ? 'night' : 'emdr'), storm: seaStorm() }); } catch (e) { console.error(e); }
+    try { await Outro.play({ mode: s.outro, line: outroLine(s.outro === 'night' ? 'night' : 'emdr'), storm: seaStorm(), lantern: s.status === 'afgerond' }); } catch (e) { console.error(e); }
   }
   Session.end();
   App.go(redirect === 'calm' ? 'calm' : 'home');
@@ -880,7 +885,7 @@ async function install(s) {
   Session.light(0.8, 0);
   const r = await ask({
     text: [(s.type === 'flashforward' ? 'Nu versterken we de helpende gedachte.' : 'De spanning is gezakt. Nu versterken we de helpende gedachte.') +
-      ' De sets gaan daarbij langzamer, zodat de gedachte helder blijft.',
+      ' De sets zijn nu kort en langzamer: een paar keer heen en weer, zodat de gedachte helder blijft.',
       s.vocStart != null ? 'Eerder koos je: {pc}. Past die nog, of is er nu een betere zin?' : 'Je koos: {pc}. Past die?'],
     vars: { pc: s.pc },
     input: { type: 'choices', options: [{ value: 'keep', label: 'Die past' }, { value: 'change', label: 'Ik kies andere woorden' }] }
@@ -955,7 +960,7 @@ async function bodyScan(s) {
     if (r.value === 'calm') return;
     if (r.value === 'pleasant') {
       await ask({ text: ['Fijn. Laten we dat versterken. Voel het, en druk op Start.'], actions: [A.start()] });
-      await runSet(s, 'Voel het prettige gevoel, en laat het groeien.', { profile: resourceProfile(calmProfile(s)) });
+      await runSet(s, 'Voel het prettige gevoel, en laat het groeien.', { profile: resourceProfile(calmProfile(s)), tag: 'kort, langzaam', countdown: 0 });
       return;
     }
     if (round >= 3) {
@@ -982,12 +987,12 @@ async function futureTemplate(s) {
   await ask({ text: intro.concat(['Druk op Start als je het filmpje voor je ziet.']), vars: { label: s.label, pc: s.pc }, actions: [A.start()] });
   /* Het filmpje afspelen en versterken gaat langzaam; spanning die opkomt, verwerk je met een snelle set. */
   for (let i = 0; i < 4; i++) {
-    await runSet(s, 'Speel het filmpje af.', slowSet(s));
+    await runSet(s, 'Speel het filmpje af.', slowSet(s, FUTURE_PASSES));
     const f = await ask({ text: ['Hoe ging het filmpje?'], input: { type: 'choices', options: [{ value: 'good', label: 'Rustig, het ging goed' }, { value: 'tense', label: 'Er kwam spanning op' }] } });
     if (f.value === 'good') {
       if (i === 0) {
         await ask({ text: ['Mooi. Nog één keer, om het te versterken.'], actions: [A.start()] });
-        await runSet(s, 'Speel het nog eens af.', slowSet(s));
+        await runSet(s, 'Speel het nog eens af.', slowSet(s, FUTURE_PASSES));
       }
       s.future = 'goed';
       return;

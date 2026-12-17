@@ -7,7 +7,7 @@ Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderd
 
 Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
 
-Huidige versie: **1.4.0**.
+Huidige versie: **1.5.0**.
 
 ## Wat staat waar
 
@@ -21,6 +21,7 @@ Huidige versie: **1.4.0**.
 | `src/js/10-settings.js` | profielen *rust* en *verwerken*, presets, opties |
 | `src/js/20-audio.js` | Web Audio: klanken, glijdende toon, zee/regen/ruis, ademtonen, afsluittoon |
 | `src/js/30-render.js` | canvas: zee, licht, lichtbalk, twee lichten, paden, levend licht |
+| `src/js/31-zee.js` | beginscherm: zee die op aanraken reageert (kringen, zeevonk, vallend lichtje) en lichtjes van afgeronde sessies |
 | `src/js/32-band.js` | de zee bovenin de sessie, die meebeweegt met de spanning |
 | `src/js/35-bls.js` | een set afspelen, beeld en geluid op één klok |
 | `src/js/38-outro.js` | afsluitmoment: zonsopgang na Afronden, nacht na zorgvuldig afsluiten |
@@ -57,11 +58,12 @@ node test/bugs.js          # losse routes met PASS/FAIL
 node test/sea.js           # levende zee
 node test/band.js          # zee bovenin volgt de spanning
 node test/outro.js         # afsluitmoment
-node test/tempo.js         # verwerken snel, versterken langzaam
+node test/tempo.js         # verwerken snel, versterken langzaam en kort (6 bewegingen, filmpje 8)
 node test/sparkle.js       # levend licht
 node test/levend.js        # opkomen, rimpeling, spoor, ondergaan; decor verwerken en versterken
 node test/meelezen.js      # begeleiderslichtje en meelezen met de stem
 node test/v13.js           # logboek met zeegezichtjes, lichtvlek, klanken, rustset met echt geluid
+node test/v15.js           # flashforward: versterken en toekomstfilmpje kort; aanraakbare zee en lichtjes op het beginscherm
 node test/v14.js           # extra taak, EMDR 2.0-sets, terugblik na dag en week, PC-PTSD-5, zuchten, spierontspanning, korte sets, labels
 node test/breath-audio.js  # ademtonen en stem
 node test/brand.js         # logo's
@@ -123,7 +125,7 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.4.0)
+## Mac-app bouwen (zoals versie 1.5.0)
 
 De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
 
@@ -137,15 +139,15 @@ cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm6
 python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
 cd mac
 npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.4.0 --build-version=14 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.5.0 --build-version=15 \
   --app-category-type=public.app-category.healthcare-fitness \
   --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
   --extra-resource=$PWD/voices --overwrite --out=$PWD/out
 cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.4.0.zip Deining.app "Lees mij.txt"
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.5.0.zip Deining.app "Lees mij.txt"
 ```
 
-Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.4.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.5.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
 
 Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
 
@@ -153,6 +155,7 @@ De app is **niet ondertekend**: er is geen entitlements-bestand en geen Develope
 
 ## Versies
 
+- **1.5.0**: positieve sets echt kort. Versterken van de helpende gedachte (ook bij flashforward), *laten landen* en het prettige gevoel na de lichaamsscan: 6 langzame bewegingen (3 keer heen en weer, ongeveer 6 seconden) zonder aftellen; het toekomstfilmpje 8. Van Start tot het scherm weer dicht is dat 8 tot 10 seconden, waar het eerst ruim 25 was (20 bewegingen plus aftellen). Krachtbron en rustige plek ook 3 keer heen en weer. Verwerken blijft snel en lang (ook EMDR 2.0: 30 s). Levender beginscherm: raak het water aan en er gaat een kring door de zee ('s nachts met zeevonk); tik in de lucht en er valt een lichtje in zee; met de muis laat je een spoor na. Afgeronde sessies van de laatste 30 dagen drijven als lichtjes op het water (lantaarn voor een verwerkt voorval, klein lichtje voor een rustoefening); tik erop en je ziet wat het was. Na Afronden zet je in het slotbeeld een lichtje op het water, dat thuis vanaf de horizon naar zijn plek drijft.
 - **1.4.0**: meer uit het onderzoek. *Verwerken*: in de stand zonder beeld klinkt af en toe een toon hoger, en dan tik je op het scherm of de spatiebalk (extra taak voor het werkgeheugen; ook te kiezen als het vastzit). Als keuze sets in EMDR 2.0-stijl: 30 seconden, met vlak ervoor het naarste moment scherp voor je halen. Vóór het verwerken de vijf vragen van de PC-PTSD-5 (bij 3 of meer keer ja: naar een therapeut; bij een lagere score pas na 30 dagen opnieuw). Na een afgeronde sessie vraagt het beginscherm de volgende dag en na een week hoe storend het voorval nog is, en stelt een vervolgsessie voor als het weer is opgelopen. *Tot rust komen*: twee nieuwe oefeningen, cyclisch zuchten (5 minuten) en spierontspanning eerst links dan rechts (ongeveer 6 minuten), waarbij licht en toon de kant en het ritme aangeven. Rustige plek, krachtbron, vuur (vier elementen), wat goed ging (werkdag) en het prettige gevoel na de lichaamsscan gaan met korte sets (6 keer heen en weer), met de vraag of het beeld even helder bleef; vervaagt het, dan verder zonder stimulatie. Bij elke oefening een label met hoe goed die is onderzocht, en de bronnen.
 - **1.3.0**: rijker geluid: bij rust en versterken spoelt er bij elke tik zacht een golf aan aan de kant van het licht; de zachte toon is helder bij verwerken en een warme klokklank bij versterken (instelling *Golven op de maat*). Kleine reacties: een zachte lichtvlek waar je drukt, een kleine klank bij een keuze of een cijfer (instelling *Zachte klank bij een keuze*). Het logboek toont elke sessie als zeegezichtje: hoge golven en een grauwe lucht bij veel spanning, een gladde zee en een opkomende zon als die zakt; nieuwe sessies bewaren het hele verloop. Vloeiende overgangen tussen schermen. Mac-app: doorschijnend venster (uit bij *Verminder transparantie*), snelstart via een icoon in de menubalk en via het Dock.
 - **1.2.0**: levendiger sets. Het licht komt aan het begin op uit zee en gaat aan het eind weer onder, terwijl de zee even stil en donker wordt. Bij elke tik rimpelt het water waar het licht omkeert, en een kort spoor laat zien waar het vandaan komt. Verwerken heeft een rustig decor (alleen zee, licht en spiegeling); versterken en het fijne gevoel krijgen een warme, gouden avond met glinstering en opstijgende stofjes. Het lichtje boven het gesprek gloeit mee met de stem, en met voorlezen aan komt elke alinea op zodra hij klinkt. Het tempo van de sets is niet veranderd. Alles valt weg met *Levende zee* uit of *minder beweging* in het systeem.
