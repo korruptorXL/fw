@@ -1,4 +1,6 @@
-// Tempo per soort set: verwerken gaat snel, het versterken van de helpende gedachte en het toekomstbeeld langzaam.
+// Tempo per soort set: verwerken gaat snel, het versterken van de helpende gedachte en het toekomstbeeld langzaam en kort.
+// 1.5.0: versterken is 6 langzame bewegingen (ca. 6 s, zonder aftellen), het toekomstfilmpje 8 (ca. 8 s);
+// van Start tot het scherm weer dicht is duurt een versterkset hooguit 9 seconden (was ruim 25).
 // Iets wat dwarszit tijdens het versterken, en spanning in het toekomstbeeld, worden weer snel verwerkt.
 // De duur van een set lezen we af aan de voortgangsbalk; het label 'langzaam' staat bij de set.
 const { chromium } = require('playwright');
@@ -40,10 +42,20 @@ async function measure(p) {
   const dur = (b.t - a.t) / 1000 / Math.max(1e-6, b.s - a.s);
   return { dur: Math.round(dur * 10) / 10, meta: b.meta };
 }
+/* slow: false (verwerken, ca. 4 s in deze test), true (versterken, ca. 6 s) of 'film' (toekomstfilmpje, ca. 8 s) */
 function expectSet(label, m, slow) {
-  const okDur = slow ? m.dur > 6.5 && m.dur < 9.5 : m.dur > 3 && m.dur < 5;
-  const okTag = slow === /langzaam/.test(m.meta);
-  check(okDur && okTag, label + ': ' + m.dur + ' s, "' + m.meta + '" (verwacht ' + (slow ? 'langzaam, ca. 8 s' : 'snel, ca. 4 s') + ')');
+  const want = slow === 'film' ? 8 : slow ? 6 : 4;
+  const okDur = Math.abs(m.dur - want) < 1.1;
+  const okTag = !!slow === /langzaam/.test(m.meta);
+  check(okDur && okTag, label + ': ' + m.dur + ' s, "' + m.meta + '" (verwacht ' + (slow ? 'kort en langzaam' : 'snel') + ', ca. ' + want + ' s)');
+}
+/* Een set helemaal laten lopen en de tijd meten van het openen tot het sluiten van het setscherm. */
+async function measureFull(p) {
+  await p.waitForSelector('#bls.on', { timeout: 10000 });
+  const t0 = Date.now();
+  const meta = await p.evaluate(() => document.querySelector('#bls-meta').textContent);
+  await p.waitForFunction(() => !document.querySelector('#bls').classList.contains('on'), null, { timeout: 30000 });
+  return { total: (Date.now() - t0) / 1000, meta };
 }
 
 (async () => {
@@ -89,7 +101,7 @@ function expectSet(label, m, slow) {
   await W(p, 'neutraal'); await B(p, 'Verder');
 
   /* Versterken van de helpende gedachte */
-  await W(p, 'De sets gaan daarbij langzamer');
+  await W(p, 'De sets zijn nu kort');
   await C(p, 'Die past');
   await W(p, 'Hoe waar voelt dat nu'); await tick(p, 6); await B(p, 'Verder');
   expectSet('versterken, set 1', await measure(p), true);
@@ -101,17 +113,18 @@ function expectSet(label, m, slow) {
   expectSet('iets wat dwarszit (verwerken)', await measure(p), false);
   await W(p, 'Hoe waar voelen de woorden'); await tick(p, 7); await B(p, 'Verder');
   await W(p, 'Een 7'); await B(p, 'Start');
-  expectSet('laten landen', await measure(p), true);
+  const full = await measureFull(p);
+  check(full.total < 9 && full.total > 5 && /langzaam/.test(full.meta), 'laten landen, hele set van Start tot dicht: ' + full.total.toFixed(1) + ' s (verwacht 6 tot 9 s, zonder aftellen)');
 
   /* Lichaam en toekomstbeeld */
   await C(p, 'Nee, het voelt rustig');
   await C(p, 'Ja, graag');
   await W(p, 'filmpje'); await B(p, 'Start');
-  expectSet('toekomstbeeld afspelen', await measure(p), true);
+  expectSet('toekomstbeeld afspelen', await measure(p), 'film');
   await C(p, 'Er kwam spanning op');
   await W(p, 'Waar in het filmpje'); await B(p, 'Start');
   expectSet('spanning in het toekomstbeeld (verwerken)', await measure(p), false);
-  expectSet('toekomstbeeld opnieuw afspelen', await measure(p), true);
+  expectSet('toekomstbeeld opnieuw afspelen', await measure(p), 'film');
   await C(p, 'Rustig, het ging goed');
   await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
   await W(p, 'nu een 0'); await B(p, 'Verder');

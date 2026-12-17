@@ -37,7 +37,7 @@ async function shootSet(p, name, slow) {
   await wait(p, slow ? 2600 : 1400);
   const mid = await sample(p);
   await p.screenshot({ path: path.join(SHOTS, 'levend-' + name + '-midden.png') });
-  const total = (slow ? 1.2 + 8 : 0.7 + 4) * 1000;
+  const total = (slow ? 0.8 + 6 : 0.7 + 4) * 1000; // 1.5.0: versterken is 6 langzame bewegingen
   await wait(p, Math.max(0, total - (Date.now() - t0) + 350));
   const stillOn = await p.evaluate(() => document.querySelector('#bls').classList.contains('on'));
   await p.screenshot({ path: path.join(SHOTS, 'levend-' + name + '-ondergaan.png') });
@@ -88,7 +88,7 @@ async function shootSet(p, name, slow) {
   await C(p, 'Het wordt rustiger');
   await W(p, 'Hoe storend voelt het nu'); await tick(p, 0); await B(p, 'Verder');
   await W(p, 'neutraal'); await B(p, 'Verder');
-  await W(p, 'De sets gaan daarbij langzamer');
+  await W(p, 'De sets zijn nu kort');
   await C(p, 'Die past');
   await W(p, 'Hoe waar voelt dat nu'); await tick(p, 6); await B(p, 'Verder');
   const inst = await shootSet(p, 'versterken', true);

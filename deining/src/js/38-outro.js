@@ -14,6 +14,7 @@ class OutroScene {
     this.night = o.mode === 'night';
     this.storm = clamp(o.storm ?? 0.3, 0, 1);
     this.hz = 0.62;
+    this.lantern = !!o.lantern;
     this.W = 0; this.H = 0; this.dpr = 1;
   }
   resize() {
@@ -166,6 +167,13 @@ class OutroScene {
     });
     g.globalAlpha = 1;
     this.drawGlitter(t, sx, sy, p);
+    /* 1.5.0: na afronden zet je een lichtje op het water; het drijft rustig naar de zon. Thuis drijft het verder. */
+    if (this.lantern) {
+      const k = ease3(clamp((t - 0.6) / 6, 0, 1)), d = lerp(0.5, 0.2, k);
+      const ls = 0.45 + 1.35 * d;
+      const lx = lerp(W * 0.42, sx, k * 0.6), ly = y0 + Math.pow(d, 1.25) * (H - y0) + Math.sin(t * 0.9) * 1.3 * ls;
+      paintLantern(g, lx, ly, ls * 1.25, clamp(t / 0.8, 0, 1), 0.85 + 0.15 * shimmer(t * 1.4, 1), true, night, t);
+    }
     this.drawBirds(t);
   }
   drawGlitter(t, x, sy, p) {
@@ -259,7 +267,7 @@ const Outro = (() => {
     active = true; canSkip = false;
     still = !livingOn();
     const night = o.mode === 'night';
-    scene = new OutroScene(cv, { mode: night ? 'night' : 'sunrise', storm: o.storm });
+    scene = new OutroScene(cv, { mode: night ? 'night' : 'sunrise', storm: o.storm, lantern: !!o.lantern });
     lineEl.textContent = o.line || '';
     lineEl.classList.remove('show'); skipEl.classList.remove('show');
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;

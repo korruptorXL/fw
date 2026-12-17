@@ -1,4 +1,4 @@
-Deining voor Mac, versie 1.4.0 (Apple Silicon, macOS 13 of nieuwer)
+Deining voor Mac, versie 1.5.0 (Apple Silicon, macOS 13 of nieuwer)
 
 INSTALLEREN
 1. Pak het zip-bestand uit (dubbelklik).

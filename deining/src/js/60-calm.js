@@ -27,10 +27,10 @@ const CALM = [
   { id: 'pmr', name: 'Spierontspanning', desc: 'Span je spieren kort aan en laat los, eerst links en dan rechts. Het licht en de toon geven de kant aan.', mins: '6 minuten', run: exPmr }
 ];
 
-/* Krachtbron en rustige plek: korte sets (6 keer heen en weer, in plaats van 8), en na elke set de vraag of het
+/* Krachtbron en rustige plek: korte sets (1.5.0: 3 keer heen en weer, dus 6 langzame bewegingen; eerder 6 en daarvoor 8), en na elke set de vraag of het
    beeld even helder bleef. Oogbewegingen kunnen een fijne herinnering vager maken (Hornsveld e.a., 2011); vervaagt
    het, dan stopt de stimulatie en versterk je alleen in je verbeelding (zoals Korn en Leeds voorschreven: kort en langzaam). */
-const RES_CYCLES = 6;
+const RES_CYCLES = 3;
 function resourceProfile(base) {
   const p = Object.assign({}, base || Settings.p('calm'));
   p.cycles = Math.min(p.cycles, RES_CYCLES);

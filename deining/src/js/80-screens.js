@@ -318,7 +318,8 @@ function renderHome(root) {
   const pal = paletteNow();
   const prof = Object.assign({}, HOME_PROFILE, { color: PALETTES[pal].orb, glow: pal === 'night' ? 60 : HOME_PROFILE.glow });
   if (fu) bindFollowUp(root, fu);
-  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.68, living: livingOn(), birds: livingOn(), palette: pal });
+  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.63, living: livingOn(), birds: livingOn(), palette: pal });
+  bindSea($('.home-scene', root), App.preview);
 }
 
 /* ---------- Tot rust komen: overzicht ---------- */
@@ -412,7 +413,7 @@ function renderProfile(body, name) {
     ctlRange('bpm', 'Tempo', 20, 240, 2, p, (v) => v + ' per minuut, ' + bpmZone(+v)) +
     '<p class="hint">Hoe vaak per minuut het licht een kant raakt. Rustig (tot 75) is fijn om te ontspannen, standaard (75 tot 135) voor verwerken.</p>' +
     ctlRange('cycles', 'Setlengte', 4, 80, 1, p, (v) => v + ' keer heen en weer, ' + setSeconds(p, +v) + ' s') +
-    (name === 'process' ? '<p class="hint">Bij het versterken van de helpende gedachte en het toekomstbeeld gaat het licht vanzelf ongeveer half zo snel, met hooguit ' + INSTALL_CYCLES + ' keer heen en weer. Zo blijft de gedachte helder.</p>' : '') +
+    (name === 'process' ? '<p class="hint">Bij het versterken van de helpende gedachte en het toekomstbeeld gaat het licht vanzelf ongeveer half zo snel en kort: ' + INSTALL_CYCLES + ' keer heen en weer, zonder aftellen (het toekomstfilmpje ' + FUTURE_PASSES / 2 + ' keer). Zo blijft de gedachte helder.</p>' : '') +
     ctlSeg('countdown', 'Aftellen voor een set', OPT.countdown, p) + ctlToggle('fade', 'Zacht beginnen en eindigen', p) +
     '</section>' +
     (name === 'process'

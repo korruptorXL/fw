@@ -129,7 +129,7 @@ const barAt = (p) => p.evaluate(() => { const m = /scaleX\(([\d.]+)\)/.exec(docu
     const ps = await blsText(p);
     const a = await barAt(p); await wait(p, 1500); const b = await barAt(p);
     const dur = (b.t - a.t) / 1000 / Math.max(1e-6, b.s - a.s);
-    check(/Korte set/.test(ps.meta) && dur > 9 && dur < 15, 'rustige plek: korte set van 6 keer heen en weer (' + dur.toFixed(1) + ' s bij 60 per minuut)');
+    check(/Korte set/.test(ps.meta) && dur > 4.5 && dur < 8, 'rustige plek: korte set van 3 keer heen en weer, 1.5.0 (' + dur.toFixed(1) + ' s bij 60 per minuut)');
     await p.click('#bls-stop');
     await W(p, 'Even helder, of helderder');
     await C(p, 'Vager');
