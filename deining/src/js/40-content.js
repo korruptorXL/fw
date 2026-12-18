@@ -169,9 +169,9 @@ const T = {
     'Wordt het de komende dagen erger in plaats van beter, of komen er oudere herinneringen op? Neem dan contact op met je huisarts of een EMDR-therapeut.'
   ],
   container: [
-    'Stel je een stevige bergplaats voor: een kluis, een kist, een la met een slot. Wat bij je past.',
-    'Leg alles wat nog over is van dit voorval erin: beelden, gedachten, gevoelens. Je gooit het niet weg, het ligt veilig opgeborgen.',
-    'Doe hem dicht. Hij gaat pas weer open als jij dat wilt.'
+    'Kies een stevige bergplaats: een fles met een kurk, een houten kistje of een kluis. Wat bij je past.',
+    'Leg alles wat nog over is van dit voorval erin: beelden, gedachten, gevoelens. Je gooit het niet weg, het ligt veilig opgeborgen. Geef het gerust een woord.',
+    'Doe hem dicht en laat hem zakken. Hij komt pas weer boven als jij dat wilt.'
   ],
   referral: 'Omdat er iets groters opkwam, is het verstandig om hier met een professional naar te kijken. Je huisarts of praktijkondersteuner ggz kan je verwijzen. EMDR-therapeuten vind je ook in het register op emdr.nl.',
 

@@ -36,9 +36,9 @@ function resourceProfile(base) {
   p.cycles = Math.min(p.cycles, RES_CYCLES);
   return p;
 }
-async function resourceSet(instruction, base) {
+async function resourceSet(instruction, base, extra) {
   const p = resourceProfile(base);
-  return BLS.run({ living: true, profile: p, cycles: p.cycles, instruction, countdown: 0, meta: 'Korte set' });
+  return BLS.run(Object.assign({ living: true, profile: p, cycles: p.cycles, instruction, countdown: 0, meta: 'Korte set' }, extra || {}));
 }
 const CLARITY = [
   { value: 'more', label: 'Helderder, of prettiger' },
@@ -173,6 +173,13 @@ async function exPlek(ctx) {
   });
   const pl = await ask({ text: ['Welke plek komt bij je op?'], input: { type: 'text', placeholder: 'bijv. de duinen bij zonsondergang', value: (prev && prev.place) || '', required: true }, actions: [A.next()] });
   const place = pl.value;
+  /* 1.6.0: de plek ook een beetje zien, als silhouet aan de horizon. */
+  const kit = await ask({
+    text: ['Wil je je plek ook een beetje zien? Kies wat erbij past, en in welk licht.', 'Je plek komt dan klein aan de horizon van het beginscherm te staan, en tijdens de sets vaar je ernaartoe.'],
+    input: { type: 'placeKit', value: prev && prev.scene }, actions: [{ label: 'Liever niet', value: 'skip', kind: 'ghost' }, A.next()]
+  });
+  const scene = kit.action === 'skip' || !kit.value || !kit.value.items.length ? null : kit.value;
+  if (scene) Store.set('calmPlace', Object.assign({}, prev || {}, { place, scene, at: Date.now() }));
   await ask({
     text: ['Ga er in gedachten naartoe: {place}.', 'Kijk om je heen. Wat zie je? Welke kleuren, welk licht?', 'Wat hoor je? Wat ruik je? Wat voel je op je huid, of onder je voeten?'],
     vars: { place }, input: { type: 'timer', seconds: 30 }, actions: [A.next('Ik ben er')]
@@ -187,7 +194,7 @@ async function exPlek(ctx) {
       text: i === 0 ? ['Houd het beeld van je plek vast, en het fijne gevoel' + (body ? ' in je {body}.' : '.'), 'We doen een korte, langzame set.'] : ['Nog een korte set. Blijf bij je plek.'],
       vars: { body }, actions: [A.start()]
     });
-    await resourceSet('Blijf bij je plek.');
+    await resourceSet('Blijf bij je plek.', null, { place: true });
     const c = await askClarity('het beeld van je plek');
     if (c === 'vague') { await imagineOnly(['Ga in gedachten nog eens naar {place}. Kijk, luister, voel. Maak het beeld groter en helderder. Adem rustig.'.replace('{place}', place)]); stim = false; break; }
     const r = { value: c === 'neg' ? 'bad' : c === 'more' ? 'good' : 'same' };
@@ -205,11 +212,11 @@ async function exPlek(ctx) {
   const word = w.value;
   if (stim) {
     await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, actions: [A.start()] });
-    await resourceSet('Je woord, je plek.');
+    await resourceSet('Je woord, je plek.', null, { place: true });
   } else {
     await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, input: { type: 'timer', seconds: 20 }, actions: [A.next()] });
   }
-  Store.set('calmPlace', { place, word, feel, body, at: Date.now() });
+  Store.set('calmPlace', { place, word, feel, body, scene, at: Date.now() });
   const pr = await ask({
     text: ['Wil je oefenen om er zelf naartoe te gaan?', 'Denk heel even aan iets kleins dat je irriteerde, niet meer dan een 2 of 3 op 10. Merk de irritatie op. Ga dan met je woord {word} naar je plek.'],
     vars: { word },

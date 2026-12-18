@@ -492,6 +492,73 @@ const Guide = (() => {
         })();
         break;
       }
+      /* 1.6.0: de bergplaats als klein ritueel: kies een fles, kistje of kluis, geef het eventueel een woord,
+         doe het dicht en zie het zinken. Verder kan pas als het opgeborgen is. */
+      case 'vessel': {
+        let kind = 'kist';
+        box.innerHTML = '<div class="vessel"><div class="chips v-kinds" role="group" aria-label="Je bergplaats">' +
+          VAULT_KINDS.map((k) => '<button type="button" class="chip" data-kind="' + k.id + '" aria-pressed="' + (k.id === kind) + '">' + esc(k.label) + '</button>').join('') + '</div>' +
+          '<label class="f-label" for="g-vword">Een woord voor wat erin gaat (mag leeg blijven)</label>' +
+          '<input id="g-vword" type="text" maxlength="60" autocomplete="off" placeholder="bijv. het gesprek van vanmiddag" value="' + esc(inp.word || '') + '">' +
+          '<canvas class="v-sea" aria-hidden="true" hidden></canvas><p class="v-done" hidden>Opgeborgen. Het ligt veilig onder water, tot jij het weer bovenhaalt.</p>' +
+          '<button type="button" class="btn primary sm v-close" id="g-vclose">Dichtdoen en laten zakken</button></div>';
+        $$('[data-kind]', box).forEach((b) => b.addEventListener('click', () => {
+          kind = b.dataset.kind;
+          $$('[data-kind]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        }));
+        const token = st.token;
+        $('#g-vclose', box).addEventListener('click', (ev) => {
+          if (!tapOk(ev)) return;
+          const word = $('#g-vword', box).value.trim();
+          $$('.v-kinds, .f-label, #g-vword, #g-vclose', box).forEach((x) => { x.hidden = true; });
+          const cv = $('.v-sea', box);
+          cv.hidden = false;
+          playVessel(cv, kind, () => {
+            if (st.token !== token) return;
+            Vault.add({ kind, word });
+            st.value = { kind, word };
+            $('.v-done', box).hidden = false;
+            validate();
+          });
+        });
+        break;
+      }
+      /* 1.6.0: je rustige plek samenstellen, met een levend voorbeeld erboven. */
+      case 'placeKit': {
+        const v0 = inp.value && Array.isArray(inp.value.items) ? inp.value : { items: [], light: 'avond' };
+        const sel = new Set(v0.items);
+        let light = v0.light || 'avond';
+        const sync = () => { st.value = { items: PLACE_ITEMS.map((x) => x.id).filter((id) => sel.has(id)), light }; validate(); };
+        box.innerHTML = '<div class="kit"><canvas class="kit-pv" aria-hidden="true"></canvas>' +
+          '<div class="chips" role="group" aria-label="Wat hoort bij je plek">' + PLACE_ITEMS.map((o) => '<button type="button" class="chip" data-item="' + o.id + '" aria-pressed="' + sel.has(o.id) + '">' + esc(o.label) + '</button>').join('') + '</div>' +
+          '<p class="f-label">Licht</p><div class="chips" role="group" aria-label="Licht">' + PLACE_LIGHTS.map((o) => '<button type="button" class="chip" data-light="' + o.id + '" aria-pressed="' + (o.id === light) + '">' + esc(o.label) + '</button>').join('') + '</div></div>';
+        $$('[data-item]', box).forEach((b) => b.addEventListener('click', () => {
+          const id = b.dataset.item;
+          if (sel.has(id)) sel.delete(id); else sel.add(id);
+          b.setAttribute('aria-pressed', String(sel.has(id)));
+          sync();
+        }));
+        $$('[data-light]', box).forEach((b) => b.addEventListener('click', () => {
+          light = b.dataset.light;
+          $$('[data-light]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          sync();
+        }));
+        sync();
+        const cv = $('.kit-pv', box), token = st.token, t0 = performance.now();
+        const paint = (now) => {
+          if (st.token !== token || !cv.isConnected) return;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth || 320, H = cv.clientHeight || 110;
+          if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+          const g = cv.getContext('2d');
+          g.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const lt = PLACE_LIGHTS.find((x) => x.id === light) || PLACE_LIGHTS[2], pal = PALETTES[lt.pal];
+          paintSky(g, W, H, 0.66, pal); paintWaves(g, W, H, 0.66, pal, 0, 1.01, 0, false); paintHorizon(g, W, H, 0.66, pal);
+          paintPlace(g, W * 0.5, H * 0.66, clamp(W / 260, 1.1, 2), st.value, (now - t0) / 1000, light === 'avond' ? 0.45 : light === 'ochtend' ? 0.12 : 0);
+          if (!reducedMotion()) requestAnimationFrame(paint);
+        };
+        requestAnimationFrame(paint);
+        break;
+      }
       case 'timer': {
         const secs = inp.seconds || 20;
         box.innerHTML = '<div class="timer"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="t-bg" cx="22" cy="22" r="19"/><circle class="t-fg" cx="22" cy="22" r="19" style="animation-duration:' + secs + 's"/></svg><span id="g-tleft">' + secs + '</span></div>';
@@ -532,7 +599,7 @@ const Guide = (() => {
   }
   function valid() {
     const inp = step && step.input;
-    if (!inp || !inp.required) return true;
+    if (!inp || !(inp.required || inp.type === 'vessel')) return true;
     const v = collect();
     return Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== '';
   }

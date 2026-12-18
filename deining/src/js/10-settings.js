@@ -24,7 +24,7 @@ const PROFILE_DEFAULTS = {
   }
 };
 
-const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true };
+const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true, pad: false, padStrength: 0.6, padSwap: false };
 
 const PRESETS = {
   calm: [
@@ -60,7 +60,7 @@ const COLOR_NAMES = { '#ffd7a6': 'warm licht', '#bff0de': 'zeeglas', '#f4f7f5': 
 const RANGES = {
   size: [16, 120], glow: [0, 100], width: [40, 100], offsetY: [-60, 60], edgePause: [0, 400], brightness: [30, 100],
   pitch: [60, 1200], length: [30, 400], volume: [0, 100], stereo: [30, 100], ambientVolume: [0, 100],
-  bpm: [20, 240], cycles: [4, 80], countdown: [0, 5], hapticMs: [10, 80], rate: [0.7, 1.3]
+  bpm: [20, 240], cycles: [4, 80], countdown: [0, 5], hapticMs: [10, 80], rate: [0.7, 1.3], padStrength: [0.1, 1]
 };
 function sanitize(saved, def) {
   const out = {};

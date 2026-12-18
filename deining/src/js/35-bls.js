@@ -33,11 +33,14 @@ const BLS = (() => {
        { at(t) -> { x, word, instr, glow, breath }, cues: [{ at, ... }], cue(abs, c), seconds }.
      Elke set heeft een klein ritueel: het licht komt op uit zee en gaat aan het eind weer onder,
      terwijl de zee even stil wordt. Het tempo van de set zelf verandert daar niet door. */
+  const INTRO_GUESS = 1;
   function run(opts) {
     if (cur) cur.stop();
     return new Promise((resolve) => {
       const p = Object.assign({}, opts.profile);
-      if (p.mode === 'none' && !p.soundOn && !p.haptic) p.soundOn = true;
+      /* 1.6.0: een gamecontroller telt ook als stimulatie. */
+      const padOn = Pad.on() && !!Pad.pad();
+      if (p.mode === 'none' && !p.soundOn && !p.haptic && !padOn) p.soundOn = true;
       const guide = opts.guide || null;
       /* De extra taak heeft een toon nodig met een duidelijke toonhoogte. */
       if (opts.task) { p.soundOn = true; if (['click', 'puff', 'sweep'].includes(p.sound)) p.sound = 'tone'; }
@@ -76,7 +79,12 @@ const BLS = (() => {
       /* Verwerken: alleen zee, licht en spiegeling, zodat niets afleidt van het snelle tempo.
          Versterken: de zee leeft, met warm gouden licht en glinstering. */
       const living = sea && (mood === 'install' || (!!opts.living && mood !== 'process'));
-      renderer.setScene({ mood, living, birds: false, palette: mood === 'install' && sea ? 'golden' : 'evening', sparkle: sea && mood !== 'process', clouds: !!opts.breathing });
+      /* 1.6.0: bij verwerken kleurt de lucht mee met je laatste spanningscijfer; bij je rustige plek zie je die plek,
+         in het licht dat je ervoor koos, en vaar je er tijdens de set langzaam naartoe. */
+      const sud = mood === 'process' && sea && typeof Session !== 'undefined' && Session.seaState ? Session.seaState().v : null;
+      const place = opts.place && sea ? placeScene() : null;
+      const palette = place ? placePalette(place) : mood === 'install' && sea ? 'golden' : mood === 'process' && sea ? 'process' : 'evening';
+      renderer.setScene({ mood, living, birds: false, palette, sud, place, placeGrow: place && duration ? duration + INTRO_GUESS : 0, sparkle: sea && mood !== 'process', clouds: !!opts.breathing });
       renderer.configure(p);
       renderer.resize();
       if (guide) renderer.fixedX = guide.at(0).x;
@@ -168,6 +176,10 @@ const BLS = (() => {
           if (p.haptic) {
             const delay = Math.max(0, (abs - clock()) * 1000);
             setTimeout(() => { if (!done && pausedAt == null) Haptics.buzz(p.hapticMs); }, delay);
+          }
+          if (padOn) {
+            const delay = Math.max(0, (abs - clock()) * 1000), ms = clamp(Math.round((60 / p.bpm) * 1000 * 0.35), 50, 160);
+            setTimeout(() => { if (!done && pausedAt == null) Pad.tap(side, ms); }, delay);
           }
           nextHalf++;
         }

@@ -1,6 +1,9 @@
 // Afsluitmoment: zonsopgang na een rustoefening, nacht na zorgvuldig afsluiten, overslaan met een tik.
 const { chromium } = require('playwright');
 const path = require('path');
+
+/* 1.6.0: de bergplaats is een klein ritueel: dichtdoen, laten zakken, dan pas Verder. */
+async function VESSEL(p) { await p.waitForSelector('#g-vclose'); await p.waitForTimeout(470); await p.click('#g-vclose'); await p.waitForSelector('.v-done:not([hidden])', { timeout: 15000 }); }
 const DIST = 'file://' + path.resolve(__dirname, '../dist/test.html');
 const OUT = path.resolve(__dirname, 'shots');
 const SEED = { accepted: { at: 1, v: 1 }, introSeen: true, testDone: true, calmPlace: { place: 'een bankje aan het water', word: 'water' },
@@ -118,7 +121,7 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
   await W(n, 'We gaan nu verwerken');
   await wait(n, 470); await n.click('#s-close'); await n.locator('#sheet.on .btn', { hasText: 'Zorgvuldig afsluiten' }).click();
   await W(n, 'Zorgvuldig afsluiten'); await B(n, 'Verder');
-  await W(n, 'bergplaats'); await B(n, 'Verder');
+  await W(n, 'bergplaats'); await VESSEL(n); await B(n, 'Verder');
   await C(n, 'Het zit erin');
   await W(n, 'rustige plek'); await B(n, 'Start'); await stopSet(n);
   await W(n, 'Hoeveel spanning voel je nu'); await n.locator('.tick[data-v="2"]').click(); await B(n, 'Verder');

@@ -119,7 +119,7 @@ const barAt = (p) => p.evaluate(() => { const m = /scaleX\(([\d.]+)\)/.exec(docu
     await wait(p, 600);
     await p.locator('.ex[data-calm="plek"]').click();
     await W(p, 'Je rustige plek'); await B(p, 'Beginnen');
-    await W(p, 'Welke plek'); await B(p, 'Verder');
+    await W(p, 'Welke plek'); await B(p, 'Verder'); await W(p, 'beetje zien'); await B(p, 'Liever niet');
     await W(p, 'Ga er in gedachten'); await B(p, 'Ik ben er');
     await W(p, 'Welk gevoel'); await B(p, 'Verder');
     await W(p, 'Waar voel je dat'); await B(p, 'Verder');

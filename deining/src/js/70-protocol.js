@@ -102,6 +102,8 @@ async function runProtocol(opts = {}) {
     sudStart: null, sudNow: null, sudEnd: null, sudHistory: [], vocStart: null, vocNow: null, vocEnd: null,
     sets: 0, notes: [], status: 'bezig', heavier: false, audioOnly: false, ffChain: [], warned45: false, warned65: false
   };
+  /* 1.6.0: bovengehaald uit de bergplaats: het woord wordt alvast de naam van het voorval. */
+  if (opts.label) s.label = String(opts.label).slice(0, 80);
   let redirect = null;
   try {
     redirect = await flow(s, opts);
@@ -213,7 +215,7 @@ async function closeDraft(d) {
     text: ['Je vorige sessie, van {date}, is niet afgesloten.', 'Laten we die eerst kort afronden, voordat je verdergaat.'],
     vars: { date: fmtDay(d.startedAt) }, actions: [A.next()]
   });
-  await ask({ text: T.container, input: { type: 'timer', seconds: 20 }, actions: [A.next()] });
+  await ask({ text: T.container, input: { type: 'vessel' }, actions: [A.next()] });
   d.status = 'niet afgerond';
   d.endedAt = d.endedAt || Date.now();
   Journal.add(summarize(d));
@@ -1034,7 +1036,7 @@ async function closeIncomplete(s, opt = {}) {
   }
   Session.light(0, 0.85);
   await ask({ title: 'Zorgvuldig afsluiten', text: ['Het is helemaal goed om nu te stoppen. We sluiten zorgvuldig af, zodat je de rest kunt laten rusten.'], actions: [A.next()] });
-  await ask({ title: 'De bergplaats', text: T.container, input: { type: 'timer', seconds: 30 }, actions: [A.next()] });
+  await ask({ title: 'De bergplaats', text: T.container, input: { type: 'vessel', word: s.label }, actions: [A.next()] });
   const k = await ask({ text: ['Is het opgeborgen?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Het zit erin' }, { value: 'stuck', label: 'Er blijft iets hangen' }] } });
   if (k.value === 'stuck') await ask({ text: ['Dat is ook goed. Geef het voor nu een plekje, bijvoorbeeld op een briefje voor later. Je hoeft er nu niets mee.'], actions: [A.next()] });
   const cp = Store.get('calmPlace', null);
@@ -1045,7 +1047,7 @@ async function closeIncomplete(s, opt = {}) {
     vars: cp ? { place: cp.place, word: cp.word } : {}, actions: [A.start()]
   });
   const calm = calmProfile(s);
-  await BLS.run({ living: true, profile: calm, cycles: Math.max(8, calm.cycles), instruction: 'Rustig. Voel de rust.', countdown: 0 });
+  await BLS.run({ living: true, profile: calm, cycles: Math.max(8, calm.cycles), instruction: 'Rustig. Voel de rust.', countdown: 0, place: true });
   const st = await ask({ text: ['Hoeveel spanning voel je nu, van 0 tot 10?'], input: { type: 'scale', kind: 'stress', min: 0, max: 10, value: 3 }, actions: [A.next()] });
   s.tensionEnd = st.value;
   const lines = ['Je hebt goed voor jezelf gezorgd door op tijd te stoppen.'];

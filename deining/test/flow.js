@@ -222,6 +222,8 @@ const fast = {
   await waitText(m, 'Zorgvuldig afsluiten');
   await btn(m, 'Verder').click();
   await waitText(m, 'bergplaats');
+  await m.click('#g-vclose');
+  await m.waitForSelector('.v-done:not([hidden])', { timeout: 15000 });
   await btn(m, 'Verder').click();
   await choice(m, 'Het zit erin').click();
   await btn(m, 'Start').click();
