@@ -307,6 +307,7 @@ function renderHome(root) {
     '</div>' +
     '<p class="wrap modules-note">Twijfel je of iets klein genoeg is om zelf te verwerken? <button type="button" class="link-btn" data-go="examples">Bekijk voorbeelden</button></p>' +
     (fu ? '<div class="wrap">' + followUpHtml(fu) + '</div>' : '') +
+    vaultHomeHtml() +
     '<div class="wrap quick"><h3>Meteen beginnen</h3><div class="quick-row">' +
     '<button type="button" class="qbtn" data-calm="vlinder">Vlinderknuffel<span>3 minuten tikken</span></button>' +
     '<button type="button" class="qbtn" data-calm="prikkels">Overprikkeld<span>ogen dicht, tonen</span></button>' +
@@ -315,10 +316,13 @@ function renderHome(root) {
     '<footer class="wrap foot"><p>Deining is geen therapie, en niet bedoeld voor trauma, jeugdtrauma of suïcidale gedachten. <button type="button" class="link-btn" data-go="disclaimer">Lees waarom</button></p>' +
     '<p>Denk je aan zelfmoord? Bel 113 of gratis 0800-0113. In België: 1813.</p></footer>' +
     '</section>';
-  const pal = paletteNow();
-  const prof = Object.assign({}, HOME_PROFILE, { color: PALETTES[pal].orb, glow: pal === 'night' ? 60 : HOME_PROFILE.glow });
+  /* 1.6.0: de lucht volgt de echte zon en maan; je rustige plek staat aan de horizon. */
+  const sky = Sky.at();
+  const prof = Object.assign({}, HOME_PROFILE, { color: sky.orb, glow: sky.stars ? 60 : HOME_PROFILE.glow });
   if (fu) bindFollowUp(root, fu);
-  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.63, living: livingOn(), birds: livingOn(), palette: pal });
+  bindVaultHome(root);
+  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.63, living: livingOn(), birds: livingOn(), palette: 'live', place: placeScene() });
+  $('#home-canvas').dataset.sky = Sky.word(sky);
   bindSea($('.home-scene', root), App.preview);
 }
 
@@ -509,6 +513,11 @@ function voiceOptions(voices) {
   return sys || '<option value="">Standaardstem</option>';
 }
 
+function padStatus() {
+  if (!Pad.supported()) return 'Deze browser kan geen controller aansturen.';
+  const n = Pad.name();
+  return n ? 'Gevonden: ' + n + '.' : 'Nog geen controller gezien. Sluit hem aan en druk op een knop.';
+}
 function renderGeneral(body) {
   const g = Settings.g();
   const voices = Speech.voices();
@@ -534,6 +543,13 @@ function renderGeneral(body) {
     '<section class="set-sec"><h2>Klanken</h2>' + ctlToggle('waves', 'Golven op de maat bij rust en versterken', g) +
     '<p class="hint">Bij elke tik spoelt er zacht een golf aan aan de kant waar het licht omkeert. Bij verwerken niet: dan blijft het geluid zo eenvoudig mogelijk.</p>' +
     ctlToggle('uiSound', 'Zachte klank bij een keuze', g) + '</section>' +
+    /* 1.6.0: voelen met een gamecontroller */
+    '<section class="set-sec"><h2>Voelen</h2>' + ctlToggle('pad', 'Trillen met een gamecontroller', g) +
+    '<p class="hint">Houd een Xbox- of PlayStation-controller in twee handen. Bij elke tik trilt hij afwisselend links en rechts, zoals de tappers van een therapeut. Werkt ook met je ogen dicht. Niet elke browser ondersteunt dit; in Chrome, Edge en de Mac-app lukt het meestal.</p>' +
+    '<p class="hint" id="pad-status">' + padStatus() + '</p>' +
+    ctlRange('padStrength', 'Sterkte', 0.1, 1, 0.05, g, (v) => Math.round(v * 100) + '%') +
+    ctlToggle('padSwap', 'Links en rechts omdraaien', g) +
+    '<div class="ctl"><button type="button" class="btn ghost sm" id="pad-try">Probeer: links, rechts</button></div></section>' +
     '<section class="set-sec"><h2>Bewaarde gegevens</h2><p class="hint">Alles staat alleen in deze browser, op dit apparaat. Wis je de browsergegevens, dan is het weg.</p>' +
     '<ul class="data-list">' +
     '<li><span>Rustige plek' + (cp && cp.place ? ': ' + esc(cp.place) : ': nog niet gemaakt') + '</span>' + (cp ? '<button type="button" class="link-btn" data-wipe="calmPlace">Wissen</button>' : '') + '</li>' +
@@ -556,6 +572,13 @@ function renderGeneral(body) {
       if (key === 'living') document.documentElement.classList.toggle('still', !livingOn());
       return;
     }
+    if (b.id === 'pad-try') {
+      const st = $('#pad-status', body);
+      if (!Pad.pad()) { st.textContent = 'Geen controller gevonden. Sluit hem aan en druk op een knop, dan ziet de app hem.'; return; }
+      Pad.tap(-1, 260); setTimeout(() => Pad.tap(1, 260), 700);
+      st.textContent = padStatus();
+      return;
+    }
     if (b.id === 'gen-try-voice') { Speech.unlock(); Speech.say(['Hallo. Zo klink ik. Neem rustig de tijd.'], true); return; }
     if (b.dataset.wipe) {
       const what = { calmPlace: 'je rustige plek', resources: 'je krachtbronnen', journal: 'je hele logboek' }[b.dataset.wipe];
@@ -576,6 +599,7 @@ function renderGeneral(body) {
   };
   body.oninput = (e) => {
     const t = e.target;
+    if (t.id === 'set-padStrength') { g.padStrength = +t.value; $('#out-padStrength').textContent = Math.round(g.padStrength * 100) + '%'; Settings.save(); return; }
     if (t.id === 'set-rate') { g.rate = +t.value; $('#out-rate').textContent = Math.round(g.rate * 100) + '%'; Settings.save(); }
   };
   body.onchange = (e) => {

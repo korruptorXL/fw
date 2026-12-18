@@ -45,8 +45,18 @@ const PALETTES = {
   day: { sky: ['#123f52', '#2f6878', '#7da7aa'], glow: [255, 244, 220, 0.20], sea: ['#215763', '#123f4b', '#082730'], line: 'rgba(240,248,245,0.42)', wave: '230,244,242', orb: '#fff1d6' },
   /* Versterken: dezelfde avond, maar warmer en gouden, voor een helpende gedachte of een fijn beeld. */
   golden: { sky: ['#123447', '#3d5a63', '#a77c5e'], glow: [255, 186, 112, 0.46], sea: ['#21505a', '#123b45', '#082029'], line: 'rgba(255,214,160,0.5)', wave: '240,226,205', orb: '#ffd08a' },
-  night: { sky: ['#040c17', '#0a1d2c', '#15303d'], glow: [190, 205, 255, 0.10], sea: ['#0d2833', '#081c24', '#040e13'], line: 'rgba(200,215,255,0.22)', wave: '190,210,235', orb: '#ece8dc', stars: true }
+  night: { sky: ['#040c17', '#0a1d2c', '#15303d'], glow: [190, 205, 255, 0.10], sea: ['#0d2833', '#081c24', '#040e13'], line: 'rgba(200,215,255,0.22)', wave: '190,210,235', orb: '#ece8dc', stars: true },
+  /* 1.6.0: bewolkt en grijzig, voor een hoog spanningscijfer tijdens het verwerken. Nooit stormachtig. */
+  grey: { sky: ['#1b2e35', '#36494e', '#5a6a6b'], glow: [205, 210, 210, 0.12], sea: ['#21414a', '#153138', '#091c21'], line: 'rgba(214,222,222,0.3)', wave: '204,214,214', orb: '#ebe4d6' }
 };
+/* 1.6.0: verwerken krijgt een lucht die meegaat met je laatste spanningscijfer: bij een hoog cijfer
+   grijzer en bewolkt, bij een laag cijfer warmer en lichter. Alleen kleur, geen extra beweging. */
+function processPalette(sud) {
+  if (sud == null) return PALETTES.evening;
+  const v = clamp(sud, 0, 10);
+  if (v > 5) return mixPal(PALETTES.evening, PALETTES.grey, 0.75 * ((v - 5) / 5));
+  return mixPal(PALETTES.evening, PALETTES.golden, 0.6 * ((5 - v) / 5));
+}
 function paletteNow(d) {
   const h = (d || new Date()).getHours();
   return h >= 22 || h < 6 ? 'night' : h < 10 ? 'morning' : h < 17 ? 'day' : 'evening';
@@ -289,6 +299,9 @@ class BlsRenderer {
        emerge: 1 = licht boven water, 0 = onder water (opkomen en ondergaan). hush: 0..1, de zee wordt stil en donker.
        hold: tijdstip waarop de beweging stilstaat (na de laatste heen-en-weer). */
     this.mood = 'calm'; this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = []; this.fixedX = null;
+    /* 1.6.0: place = je rustige plek aan de horizon; placeGrow = in zoveel seconden vaar je ernaartoe;
+       sud = laatste spanningscijfer (kleurt de lucht bij verwerken); placeX = waar de plek staat (deel van de breedte). */
+    this.place = opts.place || null; this.placeGrow = 0; this.placeX = opts.placeX || 0.88; this.sud = null; this.skyStamp = 0;
   }
   configure(p) { this.p = Object.assign({}, p); this.dirty = true; }
   setScene(o) {
@@ -298,6 +311,8 @@ class BlsRenderer {
     if (o.clouds !== undefined) this.cloudsOn = !!o.clouds;
     if (o.palette) this.palName = o.palette;
     if (o.mood) this.mood = o.mood;
+    this.place = o.place || null; this.placeGrow = o.placeGrow || 0;
+    this.sud = o.sud ?? null;
     this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = []; this.fixedX = null;
     this.flock = null;
     this.dirty = true;
@@ -328,8 +343,9 @@ class BlsRenderer {
     bc.width = Math.round(W * dpr); bc.height = Math.round(H * dpr);
     const g = bc.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const pal = PALETTES[this.palName] || PALETTES.evening;
+    const pal = this.palName === 'live' ? Sky.at() : this.palName === 'process' ? processPalette(this.sud) : (PALETTES[this.palName] || PALETTES.evening);
     this.pal = pal;
+    this.skyStamp = performance.now();
     this.layers = [];
     this.twinkle = [];
     const live = this.living && p.bg === 'sea';
@@ -613,6 +629,27 @@ class BlsRenderer {
       g.globalAlpha = 1;
     }
   }
+  /* 1.6.0: de maan in de echte fase, hoog aan de hemel. */
+  drawSkyExtras(t) {
+    const m = this.pal && this.pal.moon;
+    if (!m) return;
+    const y0 = this.H * this.horizon;
+    paintMoon(this.g, this.W * 0.6, y0 * 0.4, clamp(Math.min(this.W, this.H) * 0.022, 6, 13), m, t);
+  }
+  /* 1.6.0: je rustige plek aan de horizon. Tijdens een set met placeGrow vaar je er langzaam naartoe. */
+  drawPlace(t) {
+    if (!this.place) return;
+    const pal = this.pal || {};
+    const W = this.W, y0 = this.H * this.horizon;
+    let s = clamp(W / 700, 0.75, 1.35), x = W * this.placeX;
+    if (this.placeGrow > 0 && !reducedMotion()) {
+      const k = clamp(t / this.placeGrow, 0, 1), e = k * k * (3 - 2 * k);
+      s *= 1 + 1.1 * e; x -= W * 0.04 * e;
+    }
+    const dark = pal.alt != null ? clamp((6 - pal.alt) / 14, 0, 1) : pal.stars ? 1 : this.palName === 'evening' || this.palName === 'process' ? 0.45 : this.palName === 'golden' ? 0.3 : 0.1;
+    const ink = pal.stars ? 'rgba(2,8,14,0.9)' : 'rgba(10,26,34,0.78)';
+    paintPlace(this.g, x, y0, s, this.place, t, dark, ink);
+  }
   /* Af en toe een paar meeuwen als silhouet langs de horizon, ver weg en traag. */
   drawBirds(t) {
     if (!this.birds || (this.pal && this.pal.stars)) return;
@@ -675,6 +712,8 @@ class BlsRenderer {
   }
   draw(t, alpha = 1, breath = null) {
     if (!this.p || !this.W) return;
+    /* De echte lucht verschuift langzaam: om de minuut opnieuw tekenen. */
+    if (this.palName === 'live' && performance.now() - this.skyStamp > 60000) this.dirty = true;
     this.prepare();
     const g = this.g, p = this.p, dpr = this.dpr;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -682,7 +721,7 @@ class BlsRenderer {
     g.drawImage(this.bgCanvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.time = t;
-    if (p.bg === 'sea') { this.drawLiving(t, breath); this.drawBirds(t); this.drawMotes(t); this.drawLanterns(t); this.drawTouches(t); }
+    if (p.bg === 'sea') { this.drawSkyExtras(t); this.drawLiving(t, breath); this.drawPlace(t); this.drawBirds(t); this.drawMotes(t); this.drawLanterns(t); this.drawTouches(t); }
     if (this.cloudsOn && breath != null && p.mode !== 'none') this.drawClouds(t, breath);
     if (this.hush > 0.002) {
       g.globalAlpha = 1;
@@ -800,7 +839,7 @@ class BlsRenderer {
 
 /* Doorlopende voorvertoning (instellingen, beginscherm). Zonder geluid. */
 function startPreview(canvas, profile, opts = {}) {
-  const r = new BlsRenderer(canvas, { horizon: opts.horizon ?? 0.5, living: !!opts.living, birds: !!opts.birds, palette: opts.palette, sparkle: opts.sparkle ?? !!opts.living });
+  const r = new BlsRenderer(canvas, { horizon: opts.horizon ?? 0.5, living: !!opts.living, birds: !!opts.birds, palette: opts.palette, sparkle: opts.sparkle ?? !!opts.living, place: opts.place, placeX: opts.placeX });
   let stopped = false, raf = 0;
   const t0 = performance.now();
   r.configure(profile);

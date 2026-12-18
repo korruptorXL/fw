@@ -1,6 +1,9 @@
 // Bugronde: routes die de andere tests niet raken. Elk scenario los, met PASS/FAIL.
 const { chromium } = require('playwright');
 const path = require('path');
+
+/* 1.6.0: de bergplaats is een klein ritueel: dichtdoen, laten zakken, dan pas Verder. */
+async function VESSEL(p) { await p.waitForSelector('#g-vclose'); await p.waitForTimeout(470); await p.click('#g-vclose'); await p.waitForSelector('.v-done:not([hidden])', { timeout: 15000 }); }
 const DIST = 'file://' + path.resolve(__dirname, '../dist/test.html');
 const OUT = path.resolve(__dirname, 'shots');
 const FAST = { calm: { cycles: 4, countdown: 0 }, process: { cycles: 4, countdown: 0 }, general: { reveal: false } };
@@ -147,7 +150,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await C(p, 'Er komt iets groots of ouds op');
     await C(p, 'Rustig afsluiten');
     await W(p, 'Zorgvuldig afsluiten'); await B(p, 'Verder');
-    await W(p, 'bergplaats'); await B(p, 'Verder');
+    await W(p, 'bergplaats'); await VESSEL(p); await B(p, 'Verder');
     await C(p, 'Het zit erin');
     await W(p, 'rustige plek'); await B(p, 'Start'); await stopSet(p);
     await W(p, 'Hoeveel spanning voel je nu'); await B(p, 'Verder');
@@ -222,7 +225,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await p.waitForSelector('.ex-grid'); await B(p, 'Terug');
     // Rustige plek
     await open('Rustige plek'); await W(p, 'We maken een plek'); await B(p, 'Beginnen');
-    await W(p, 'Welke plek'); await p.fill('#g-text', 'het strand'); await B(p, 'Verder');
+    await W(p, 'Welke plek'); await p.fill('#g-text', 'het strand'); await B(p, 'Verder'); await W(p, 'beetje zien'); await B(p, 'Liever niet');
     await W(p, 'Ga er in gedachten naartoe'); await B(p, 'Ik ben er');
     await W(p, 'Welk gevoel'); await chip(p, 'Rust'); await B(p, 'Verder');
     await W(p, 'Waar voel je dat'); await chip(p, 'Borst'); await B(p, 'Verder');
@@ -359,7 +362,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await W(p, 'We zijn nu 46 minuten bezig');
     await B(p, 'Afsluiten voor nu');
     await W(p, 'Zorgvuldig afsluiten'); await B(p, 'Verder');
-    await W(p, 'bergplaats'); await B(p, 'Verder');
+    await W(p, 'bergplaats'); await VESSEL(p); await B(p, 'Verder');
     await C(p, 'Het zit erin');
     await W(p, 'rustige plek'); await B(p, 'Start'); await stopSet(p);
     await W(p, 'Hoeveel spanning voel je nu'); await B(p, 'Verder');
@@ -382,7 +385,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await p.waitForSelector('.home');
     await p.locator('.module.emdr').click();
     await W(p, 'Eerst even afronden'); await B(p, 'Verder');
-    await W(p, 'bergplaats'); await B(p, 'Verder');
+    await W(p, 'bergplaats'); await VESSEL(p); await B(p, 'Verder');
     await W(p, 'Terugblik');
     const j = (await journal(p))[0];
     check(j.status === 'niet afgerond' && /klacht/.test(j.label), 'afgebroken sessie in logboek: ' + j.status + ' ' + j.label);
