@@ -384,8 +384,8 @@ function bindVaultHome(root) {
     if (act === 'drop') { Vault.take(pick); App.go('home'); return; }
     if (act === 'go') {
       if (!Store.get('accepted', null)) { App.go('disclaimer', { first: true }); return; }
-      Vault.take(pick);
-      runProtocol({ label: it && it.word ? it.word : '' });
+      /* Het gaat pas uit de bergplaats als het verwerken echt begint; stop je bij de vragen vooraf, dan ligt het er nog. */
+      runProtocol({ label: it && it.word ? it.word : '', vault: pick });
     }
   });
 }

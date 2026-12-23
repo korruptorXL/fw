@@ -108,6 +108,11 @@ function livingOn() { return !!Settings.g().living && !reducedMotion(); }
 function bpmZone(bpm) { return bpm < 75 ? 'rustig' : bpm <= 135 ? 'standaard' : 'snel'; }
 function setSeconds(p, cycles) { return Math.round(((cycles ?? p.cycles) * 2 * 60) / p.bpm); }
 
+/* Zonder beeld valt er geen licht te volgen: dezelfde zin, maar dan over de tonen. */
+function forMode(p, str) {
+  return p.mode !== 'none' ? str : String(str).replace(/\b([Vv])olg het licht\b( met je ogen)?/g, (_, v) => (v === 'V' ? 'L' : 'l') + 'uister naar de tonen');
+}
+
 /* Wat zeg je tegen iemand bij deze weergave? */
 function followText(p) {
   if (p.mode === 'none') return 'Ogen dicht. Luister naar de tonen.';

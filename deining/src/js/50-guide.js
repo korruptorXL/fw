@@ -245,9 +245,18 @@ const Guide = (() => {
     Speech.stop();
     p.resolve(result);
   }
+  /* Na een pauze komt dezelfde vraag terug. Wat je al had ingevuld of aangevinkt, blijft dan staan. */
+  function keep() {
+    const inp = step && step.input;
+    if (!inp) return;
+    if (inp.note) inp.noteValue = noteVal();
+    if (inp.type === 'vessel') { inp.stored = st.value || null; const w = $('#g-vword', refs.input); if (w) inp.word = w.value; } else if (inp.type !== 'choices') { inp.value = st.value; inp.kept = true; }
+    if (inp.type === 'text' && inp.examples) inp.exampleValue = st.example;
+  }
   function interrupt(kind) {
     if (!pending) return false;
     const p = pending; pending = null;
+    if (kind === 'breathe' || kind === 'calmplace') keep();
     st.token = null;
     Speech.stop();
     if (step && step.input && step.input.type === 'scale' && seaKind(step.input.kind)) Session.seaRevert();
@@ -336,10 +345,11 @@ const Guide = (() => {
     return '<div class="note"><button type="button" class="link-btn" id="g-note-toggle" aria-expanded="false">+ Kort noteren wat er opkwam</button>' +
       '<input id="g-note" type="text" maxlength="160" autocomplete="off" placeholder="een paar woorden, alleen voor jezelf" hidden></div>';
   }
-  function bindNote(box) {
+  function bindNote(box, value) {
     const t = $('#g-note-toggle', box), f = $('#g-note', box);
     if (!t) return;
     t.addEventListener('click', () => { f.hidden = false; t.hidden = true; f.focus(); });
+    if (value) { f.value = value; f.hidden = false; t.hidden = true; }
   }
   const noteVal = () => { const f = refs && $('#g-note', refs.input); return f && f.value.trim() ? f.value.trim() : ''; };
 
@@ -354,7 +364,7 @@ const Guide = (() => {
           '<button type="button" class="choice' + (o.tone ? ' ' + o.tone : '') + '" data-i="' + idx + '"><span class="c-l">' + tpl(o.label, vars) + '</span>' +
           (o.hint ? '<span class="c-h">' + tpl(o.hint, vars) + '</span>' : '') + '</button>').join('') + '</div>' + noteHtml(inp);
         $$('.choice', box).forEach((b) => b.addEventListener('click', (ev) => { if (!tapOk(ev)) return; settle({ action: 'choice', value: inp.options[+b.dataset.i].value, note: noteVal() }); }));
-        bindNote(box);
+        bindNote(box, inp.noteValue);
         break;
       }
       case 'scale': {
@@ -382,7 +392,7 @@ const Guide = (() => {
         };
         r.addEventListener('input', () => upd(true));
         $$('.tick', box).forEach((t) => t.addEventListener('click', () => { r.value = t.dataset.v; upd(true); }));
-        upd(false);
+        upd(!!inp.kept);
         break;
       }
       case 'text': {
@@ -428,7 +438,9 @@ const Guide = (() => {
         break;
       }
       case 'chips': {
-        const sel = new Set(inp.value || []);
+        /* Eigen woorden horen in het invulveld, zodat je ze kunt aanpassen of weghalen. */
+        const own0 = inp.other ? (inp.value || []).filter((o) => !inp.options.includes(o)).join(', ') : '';
+        const sel = new Set((inp.value || []).filter((o) => !inp.other || inp.options.includes(o)));
         const sync = () => {
           const other = $('#g-other', box);
           const arr = Array.from(sel);
@@ -446,7 +458,7 @@ const Guide = (() => {
           sync();
         }));
         const other = $('#g-other', box);
-        if (other) other.addEventListener('input', sync);
+        if (other) { other.value = own0; other.addEventListener('input', sync); }
         sync();
         break;
       }
@@ -471,9 +483,9 @@ const Guide = (() => {
         break;
       }
       case 'checklist': {
-        st.value = [];
+        st.value = (inp.value || []).slice();
         box.innerHTML = '<div class="checks">' + inp.items.map((it) =>
-          '<label class="check" for="chk-' + it.id + '"><input type="checkbox" id="chk-' + it.id + '" value="' + it.id + '"><span>' + esc(it.label) + '</span></label>').join('') + '</div>';
+          '<label class="check" for="chk-' + it.id + '"><input type="checkbox" id="chk-' + it.id + '" value="' + it.id + '"' + (st.value.includes(it.id) ? ' checked' : '') + '><span>' + esc(it.label) + '</span></label>').join('') + '</div>';
         $$('input', box).forEach((c) => c.addEventListener('change', () => { st.value = $$('input:checked', box).map((x) => x.value); }));
         break;
       }
@@ -515,6 +527,12 @@ const Guide = (() => {
           kind = b.dataset.kind;
           $$('[data-kind]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
         }));
+        if (inp.stored) {
+          $$('.v-kinds, .f-label, #g-vword, #g-vclose', box).forEach((x) => { x.hidden = true; });
+          st.value = inp.stored;
+          $('.v-done', box).hidden = false;
+          break;
+        }
         const token = st.token;
         $('#g-vclose', box).addEventListener('click', (ev) => {
           if (!tapOk(ev)) return;
@@ -675,7 +693,8 @@ async function miniCalmPlace() {
     vars: cp ? { place: cp.place, word: cp.word } : {},
     actions: [A.start()]
   });
-  const calm = Settings.p('calm');
+  /* Koos je voor alleen geluid (bijvoorbeeld bij epilepsie), dan geldt dat ook in de pauze. */
+  const calm = calmProfile(Session.state);
   await BLS.run({ living: true, profile: calm, cycles: Math.max(6, calm.cycles), instruction: 'Rustig. Voel je plek.', countdown: 0 });
   Session.phase(prev.name, prev.idx);
 }

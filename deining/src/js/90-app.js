@@ -51,12 +51,14 @@ function boot(data) {
   document.addEventListener('pointerdown', unlock, true);
   document.addEventListener('keydown', unlock, true);
   document.addEventListener('click', onGlobalClick);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) WakeLock.acquire(); });
   document.addEventListener('pointerdown', onPressGlow);
   document.addEventListener('click', onPickSound);
   /* Mac-app: snelstart vanuit de menubalk of het Dock */
   if (window.deiningNative && typeof window.deiningNative.onGo === 'function') {
     window.deiningNative.onGo((where) => {
       if (BLS.isRunning() || Session.isOpen()) return;
+      Sheet.close(null);
       if (!Store.get('accepted', null)) { App.go('disclaimer', { first: true }); return; }
       if (where && where.calm) runCalm(where.calm);
       else if (where && where.view) App.go(where.view);

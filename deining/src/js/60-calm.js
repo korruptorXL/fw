@@ -181,7 +181,7 @@ async function exPlek(ctx) {
     input: { type: 'placeKit', value: prev && prev.scene }, actions: [{ label: 'Liever niet', value: 'skip', kind: 'ghost' }, A.next()]
   });
   const scene = kit.action === 'skip' || !kit.value || !kit.value.items.length ? null : kit.value;
-  if (scene) Store.set('calmPlace', Object.assign({}, prev || {}, { place, scene, at: Date.now() }));
+  /* Bewaren doen we pas aan het eind: een plek waar iets naars bij opkomt, mag je eerdere plek niet vervangen. */
   await ask({
     text: ['Ga er in gedachten naartoe: {place}.', 'Kijk om je heen. Wat zie je? Welke kleuren, welk licht?', 'Wat hoor je? Wat ruik je? Wat voel je op je huid, of onder je voeten?'],
     vars: { place }, input: { type: 'timer', seconds: 30 }, actions: [A.next('Ik ben er')]
@@ -196,9 +196,9 @@ async function exPlek(ctx) {
       text: i === 0 ? ['Houd het beeld van je plek vast, en het fijne gevoel' + (body ? ' in je {body}.' : '.'), 'We doen een korte, langzame set.'] : ['Nog een korte set. Blijf bij je plek.'],
       vars: { body }, actions: [A.start()]
     });
-    await resourceSet('Blijf bij je plek.', null, { place: true });
+    await resourceSet('Blijf bij je plek.', null, { place: scene });
     const c = await askClarity('het beeld van je plek');
-    if (c === 'vague') { await imagineOnly(['Ga in gedachten nog eens naar {place}. Kijk, luister, voel. Maak het beeld groter en helderder. Adem rustig.'.replace('{place}', place)]); stim = false; break; }
+    if (c === 'vague') { await imagineOnly(['Ga in gedachten nog eens naar {place}. Kijk, luister, voel. Maak het beeld groter en helderder. Adem rustig.'.replace('{place}', () => place)]); stim = false; break; }
     const r = { value: c === 'neg' ? 'bad' : c === 'more' ? 'good' : 'same' };
     if (r.value === 'bad') {
       const b = await ask({
@@ -214,7 +214,7 @@ async function exPlek(ctx) {
   const word = w.value;
   if (stim) {
     await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, actions: [A.start()] });
-    await resourceSet('Je woord, je plek.', null, { place: true });
+    await resourceSet('Je woord, je plek.', null, { place: scene });
   } else {
     await ask({ text: ['Zeg het woord {word} in gedachten. Merk hoe je plek terugkomt, met het fijne gevoel.'], vars: { word }, input: { type: 'timer', seconds: 20 }, actions: [A.next()] });
   }

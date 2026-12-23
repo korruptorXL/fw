@@ -30,7 +30,8 @@ const Sound = (() => {
       noise = makeNoise(2, false);
       brown = makeNoise(4, true);
     }
-    if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* niets */ } }
+    /* 'interrupted' komt voor op iPhone en iPad, bijvoorbeeld na een telefoontje. */
+    if (ctx.state !== 'running' && ctx.state !== 'closed') { try { const r = ctx.resume(); if (r && r.catch) r.catch(() => { /* niets */ }); } catch (e) { /* niets */ } }
     return ctx;
   }
 
