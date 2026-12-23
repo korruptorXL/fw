@@ -7,7 +7,7 @@ Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderd
 
 Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
 
-Huidige versie: **1.7.0**.
+Huidige versie: **1.7.1**.
 
 ## Wat staat waar
 
@@ -70,6 +70,7 @@ node test/v13.js           # logboek met zeegezichtjes, lichtvlek, klanken, rust
 node test/v15.js           # flashforward: versterken en toekomstfilmpje kort; aanraakbare zee en lichtjes op het beginscherm
 node test/v16.js           # lucht, rustige plek, bergplaats, gamecontroller, lucht bij het verwerken
 node test/v17.js           # overzicht, reservekopie, wachter, wegdrijven, hele voorval, dieren, sterren, bootje (losse delen: ONLY=1,2)
+node test/v171.js          # 1.7.1: per herstelde fout één proef (losse proeven: ONLY=1,2; andere build: DIST=<pad>)
 node test/v14.js           # extra taak, EMDR 2.0-sets, terugblik na dag en week, PC-PTSD-5, zuchten, spierontspanning, korte sets, labels
 node test/breath-audio.js  # ademtonen en stem
 node test/brand.js         # logo's
@@ -133,7 +134,7 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.7.0)
+## Mac-app bouwen (zoals versie 1.7.1)
 
 De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
 
@@ -147,15 +148,15 @@ cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm6
 python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
 cd mac
 npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.7.0 --build-version=17 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.7.1 --build-version=18 \
   --app-category-type=public.app-category.healthcare-fitness \
   --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
   --extra-resource=$PWD/voices --overwrite --out=$PWD/out
 cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.7.0.zip Deining.app "Lees mij.txt"
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.7.1.zip Deining.app "Lees mij.txt"
 ```
 
-Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.7.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.7.1 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
 
 Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
 
@@ -163,6 +164,7 @@ De app is **niet ondertekend**: er is geen entitlements-bestand en geen Develope
 
 ## Versies
 
+- **1.7.1**: fouten hersteld, geen nieuwe functies. *Veiligheid*: vinkjes en antwoorden blijven staan als je tijdens een vraag pauzeert (ook bij de vragen vooraf); koos je alleen geluid, dan is ook de pauze zonder bewegend licht; na 65 minuten is nog één set echt nog één set; blijft er bij het versterken steeds iets naars opkomen, dan sluit de sessie zorgvuldig af. *Gegevens*: een halve sessie gaat niet meer verloren als je stopt tijdens het afronden ervan, en krijgt in het logboek de dag van toen; wat je uit de bergplaats haalt, gaat er pas uit als het verwerken begint; een plek waar iets naars bij opkomt, vervangt je rustige plek niet; een kopie terugzetten ruimt ook een halve sessie op; bij volle opslag blijft zichtbaar wat je net deed. *Verloop*: stoppen na het laatste cijfer telt als afgerond; tijdens het afsluiten begint het afsluiten niet opnieuw; van herinnering naar flashforward blijven geen oude gedachten hangen; de terugblik en de wachter kijken naar de laatste sessie en het laatst gegeven cijfer; een datum die al geweest is, wordt niet bewaard. *Sets*: pauzeren kan ook tijdens het aftellen; valt het geluid weg, dan loopt het licht door; het scherm blijft aan nadat je even weg was. Test: `test/v171.js`.
 - **1.7.0**: veiliger, completer en meer leven. *Verwerken*: na een set kun je kiezen dat je je ver weg, wazig of verdoofd voelt; dan eerst aarden en een kortere, lichtere set, de tweede keer het advies om af te sluiten, de derde keer sluit de app af. Na een 0 loop je het hele voorval langs en verwerk je ook andere nare momenten (hooguit drie per sessie). Bij een start op 2 maak je eerst het beeld scherper. De helpende gedachte versterk je op verwerktempo, maar kort (ongeveer 6 seconden); toekomstfilmpje en prettig gevoel blijven langzaam. Elke sessie sluit af met wat je het meest positieve over jezelf merkte. *Over sessies heen*: een kleine stap in het echt (of de datum bij een flashforward) waar de app later naar vraagt; een wachter die benoemt als een voorval na drie sessies niet zakt, als dezelfde gedachte bij drie voorvallen terugkomt of als je vaak verwerkt, zonder te blokkeren. *Meenemen en bewaren*: een overzicht als pdf voor huisarts of therapeut (je kiest zelf wat erin staat) en een reservekopie die je kunt samenvoegen of terugzetten. *Leven*: soms dolfijnen (na een rustoefening) of een walvis (na verwerken) in het slotbeeld, 's nachts alleen de adem van een walvis; een zeehond, vissen en een zeilboot op het beginscherm; je sessies als sterrenbeeld aan de nachthemel; een bootje dat bovenin meevaart met de stappen van de sessie. Of er een dier langskomt hangt nooit af van je spanningscijfer, want dan zou dat cijfer niet meer eerlijk zijn. In de artifact gaat bewaren via de `downloads`-mogelijkheid van claude.ai. Code: `src/js/34-dieren.js`, `75-wachter.js`, `82-overzicht.js`. Test: `test/v17.js`.
 - **1.6.0**: een wereld die meeleeft. De lucht op het beginscherm volgt de echte zon en maan waar je bent (benaderd uit de tijdzone, zonder locatie): vloeiend door schemering, gouden uur en blauw uur, in de winter met een lage zon, 's nachts met de maan in de echte fase. Je rustige plek kun je samenstellen (eilandje met boom, vuurtoren, strandhuisje, bootje, duin, in ochtend-, middag- of avondlicht); hij staat klein aan de horizon en tijdens de sets van de rustige plek vaar je ernaartoe. De bergplaats is een ritueel: kies een fles, kistje of kluis, geef het eventueel een woord en zie het in zee zakken; op het beginscherm kun je het later bovenhalen om te verwerken of weggooien. Voelen met een gamecontroller (Instellingen, Algemeen): de zware motor links en de lichte rechts trillen om en om op de maat. Bij verwerken kleurt de lucht van de set mee met je laatste spanningscijfer (grijzer bij een hoog cijfer, warmer bij een laag), zonder extra beweging. Code: `src/js/33-wereld.js`. Test: `test/v16.js`.
 - **1.5.0**: positieve sets echt kort. Versterken van de helpende gedachte (ook bij flashforward), *laten landen* en het prettige gevoel na de lichaamsscan: 6 langzame bewegingen (3 keer heen en weer, ongeveer 6 seconden) zonder aftellen; het toekomstfilmpje 8. Van Start tot het scherm weer dicht is dat 8 tot 10 seconden, waar het eerst ruim 25 was (20 bewegingen plus aftellen). Krachtbron en rustige plek ook 3 keer heen en weer. Verwerken blijft snel en lang (ook EMDR 2.0: 30 s). Levender beginscherm: raak het water aan en er gaat een kring door de zee ('s nachts met zeevonk); tik in de lucht en er valt een lichtje in zee; met de muis laat je een spoor na. Afgeronde sessies van de laatste 30 dagen drijven als lichtjes op het water (lantaarn voor een verwerkt voorval, klein lichtje voor een rustoefening); tik erop en je ziet wat het was. Na Afronden zet je in het slotbeeld een lichtje op het water, dat thuis vanaf de horizon naar zijn plek drijft.

@@ -1,7 +1,7 @@
 /* ---------- Schermen ---------- */
 
 const Journal = {
-  all() { const a = Store.get('journal', []); return Array.isArray(a) ? a : []; },
+  all() { const a = Store.get('journal', []); return Array.isArray(a) ? a.filter((e) => e && typeof e === 'object') : []; },
   save(a) { Store.set('journal', a.slice(0, 1000)); },
   add(e) { const a = this.all(); a.unshift(e); this.save(a); },
   update(id, patch) {
@@ -20,7 +20,12 @@ const App = {
   go(name, params = {}) {
     /* Vloeiende overgang tussen schermen (waar de browser het kan), behalve bij minder beweging. */
     if (!params._vt && document.startViewTransition && livingOn() && this.view && this.view !== 'session' && this.view !== name) {
-      try { document.startViewTransition(() => this.go(name, Object.assign({}, params, { _vt: true }))); return; } catch (e) { /* gewoon doorgaan */ }
+      try {
+        /* De overgang begint pas een tel later. Is er intussen een sessie gestart, dan mag dit scherm die niet wegvegen. */
+        const vt = document.startViewTransition(() => { if (!Session.isOpen()) this.go(name, Object.assign({}, params, { _vt: true })); });
+        ['ready', 'finished', 'updateCallbackDone'].forEach((k) => { if (vt[k] && vt[k].catch) vt[k].catch(() => { /* overgeslagen */ }); });
+        return;
+      } catch (e) { /* gewoon doorgaan */ }
     }
     if (this.preview) { this.preview.stop(); this.preview = null; }
     Speech.stop();
@@ -44,8 +49,11 @@ const Session = (() => {
   let kind = null, ph = { name: '', idx: null }, isOpen = false;
   /* lit: licht vanuit het verloop (warm, nacht); tens: laatst gegeven spanning, en wat de zee nu laat zien */
   let lit = { w: 0, n: 0 }, tens = { v: null, shown: null }, band = null, quickT = 0;
+  /* closing: je bent al aan het afsluiten; audioOnly: deze sessie geen beeld */
+  const state = { closing: false, audioOnly: false };
   function open({ kind: k }) {
     kind = k;
+    state.closing = false; state.audioOnly = false;
     isOpen = true;
     if (App.preview) { App.preview.stop(); App.preview = null; }
     App.view = 'session';
@@ -160,7 +168,11 @@ const Session = (() => {
   async function onClose() {
     if (BLS.isRunning()) return;
     if (kind === 'emdr') {
-      const v = await Sheet.open({
+      const v = await Sheet.open(state.closing ? {
+        title: 'Je bent al aan het afsluiten',
+        text: 'Nog een paar korte stappen, dan ben je klaar.',
+        options: [{ label: 'Verder met afsluiten', value: null, kind: 'primary' }, { label: 'Direct stoppen', value: 'exit' }]
+      } : {
         title: 'Wil je stoppen?',
         text: 'Zorgvuldig afsluiten helpt om de rest te laten rusten. Dat duurt een paar minuten.',
         options: [{ label: 'Zorgvuldig afsluiten', value: 'careful', kind: 'primary' }, { label: 'Direct stoppen', value: 'exit' }, { label: 'Toch doorgaan', value: null }]
@@ -180,7 +192,7 @@ const Session = (() => {
         { label: 'Even ademen', value: 'breathe' }, { label: 'Naar mijn rustige plek', value: 'calmplace' },
         { label: 'Hulp en crisisnummers', value: 'help' }, { label: 'Afsluiten voor nu', value: 'careful' },
         { label: 'Verder', value: null, kind: 'primary' }
-      ]
+      ].filter((o) => o.value !== 'careful' || !state.closing)
     });
     if (v === 'help') {
       await Sheet.open({ title: 'Hulp', html: '<div class="g-box crisis">' + CRISIS_HTML + '</div>', options: [{ label: 'Terug', value: null, kind: 'primary' }] });
@@ -223,7 +235,7 @@ const Session = (() => {
     clearTimeout(quickT);
   }
   return {
-    open, phase: phaseFn, getPhase: () => Object.assign({}, ph), end, isOpen: () => isOpen, light, sea, seaRevert, murmur, voice,
+    state, open, phase: phaseFn, getPhase: () => Object.assign({}, ph), end, isOpen: () => isOpen, light, sea, seaRevert, murmur, voice,
     seaState: () => ({ v: tens.v, shown: tens.shown, band: band ? band.state() : null })
   };
 })();
@@ -236,8 +248,12 @@ const FollowUp = {
   later: new Set(),
   dayStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); },
   due(now = Date.now()) {
-    for (const e of Journal.all()) {
+    const all = Journal.all(), roots = new Map();
+    /* Werkte je later nog een keer aan hetzelfde voorval, dan hoort de terugblik bij die laatste sessie. */
+    all.forEach((e) => { if (e.kind === 'emdr' && e.status === 'afgerond' && e.root) roots.set(e.root, Math.max(roots.get(e.root) || 0, e.startedAt || 0)); });
+    for (const e of all) {
       if (e.kind !== 'emdr' || e.status !== 'afgerond' || !e.endedAt) continue;
+      if ((roots.get(e.root || e.id) || 0) > (e.startedAt || 0)) continue;
       /* 1.7.0: is het moment van een flashforward geweest, dan vraagt de terugblik daarnaar in plaats van naar het beeld. */
       if (e.eventHow != null || (isDayKey(e.eventAt) && dayKey(now) > e.eventAt)) continue;
       const age = now - e.endedAt;
@@ -281,7 +297,7 @@ function bindFollowUp(root, d) {
           runProtocol({ followUp: { id: d.e.id, value: v } });
         });
       } else {
-        box.innerHTML = '<h3>Terugblik</h3><p>' + (v <= end ? 'Fijn: het is rustig gebleven. ' : 'Het is ongeveer gebleven waar het was. ') + 'Aan het eind was het een ' + end + ', nu een ' + v + '. Het staat in je logboek.</p>';
+        box.innerHTML = '<h3>Terugblik</h3><p>' + (v <= end && v <= 2 ? 'Fijn: het is rustig gebleven. ' : v < end ? 'Het is verder gezakt. ' : 'Het is ongeveer gebleven waar het was. ') + 'Aan het eind was het een ' + end + ', nu een ' + v + '. Het staat in je logboek.</p>';
       }
       /* 1.7.0: na de terugblik van een week ook de kleine stap in het echt. */
       const st = d.kind === 'week' && !$('#rl') ? RealLife.due() : null;

@@ -416,6 +416,7 @@ const Backup = {
   },
   /* Samenvoegen: wat hier al staat, blijft en gaat voor. Van twee dezelfde vragenlijsten telt de nieuwste. */
   merge(D) {
+    const before = this.make().replace(/"at": \d+/, '');
     const here = Journal.all(), ids = new Set(here.map((e) => e.id));
     const extra = D.journal.filter((e) => !ids.has(e.id));
     Journal.save(here.concat(extra).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)));
@@ -428,10 +429,11 @@ const Backup = {
     if (D.pcptsd && (!pc || (pc.at || 0) < D.pcptsd.at)) Store.set('pcptsd', D.pcptsd);
     Store.set('watchSeen', Watch.dismissed().concat(D.watchSeen.filter((k) => !Watch.dismissed().includes(k))).slice(-40));
     ['introSeen', 'testDone'].forEach((k) => { if (D[k]) Store.set(k, true); });
-    return extra.length;
+    return { items: extra.length, changed: before !== this.make().replace(/"at": \d+/, '') };
   },
   replace(D) {
     this.KEYS.forEach((k) => { if (D[k] != null) Store.set(k, D[k]); else Store.remove(k); });
+    Store.remove('draft'); /* een halve sessie hoort bij wat hier stond */
     Settings.load();
     document.documentElement.classList.toggle('still', !livingOn());
     return D.journal.length;
@@ -466,12 +468,13 @@ function bindBackup(body, done) {
       options: [{ label: 'Samenvoegen', value: 'merge', kind: 'primary' }, { label: 'Vervangen', value: 'replace', kind: 'danger' }, { label: 'Annuleren', value: null }]
     });
     if (!v) return;
-    if (v === 'replace' && here) {
+    const other = !!Store.get('calmPlace', null) || !!Store.get('draft', null) || Vault.all().length > 0 || (Store.get('resources', []) || []).length > 0;
+    if (v === 'replace' && (here || other)) {
       const w = await Sheet.open({ title: 'Alles hier vervangen?', text: 'Wat nu op dit apparaat staat, verdwijnt. Dat kan niet ongedaan worden.', options: [{ label: 'Vervangen', value: 'yes', kind: 'danger' }, { label: 'Annuleren', value: null }] });
       if (w !== 'yes') return;
     }
     const got = v === 'merge' ? Backup.merge(d.data) : Backup.replace(d.data);
     done();
-    msg(v === 'merge' ? (got ? plural(got, 'item', 'items') + ' toegevoegd aan je logboek.' : 'Alles uit de kopie stond al op dit apparaat.') : 'De kopie is teruggezet.');
+    msg(v === 'merge' ? (got.items ? plural(got.items, 'item', 'items') + ' toegevoegd aan je logboek.' : got.changed ? 'Samengevoegd. In je logboek kwam niets nieuws bij.' : 'Alles uit de kopie stond al op dit apparaat.') : 'De kopie is teruggezet.');
   });
 }

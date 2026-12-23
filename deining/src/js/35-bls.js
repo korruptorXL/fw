@@ -54,12 +54,13 @@ const BLS = (() => {
       let audioOk = !!audio && Sound.running();
       const useAudio = () => audioOk;
       const clock = () => (audioOk ? Sound.now() : performance.now() / 1000);
-      let wdWall = 0, wdAudio = 0, wdDone = !audioOk;
+      let wdWall = 0, wdAudio = 0, wdDone = !audioOk, stall = 0, lastA = -1, lastW = 0;
 
       const instr = $('#bls-instr'), meta = $('#bls-meta'), count = $('#bls-count');
       const breath = $('#bls-breath'), pausedEl = $('#bls-paused'), bar = $('#bls-bar');
       const pauseBtn = $('#bls-pause');
-      instr.textContent = opts.instruction || (guide ? guide.at(0).instr : followText(p));
+      const say0 = forMode(p, opts.instruction || (guide ? guide.at(0).instr : followText(p)));
+      instr.textContent = say0;
       instr.classList.remove('dim');
       meta.textContent = opts.meta || '';
       breath.hidden = !opts.breathing && !guide;
@@ -82,7 +83,7 @@ const BLS = (() => {
       /* 1.6.0: bij verwerken kleurt de lucht mee met je laatste spanningscijfer; bij je rustige plek zie je die plek,
          in het licht dat je ervoor koos, en vaar je er tijdens de set langzaam naartoe. */
       const sud = mood === 'process' && sea && typeof Session !== 'undefined' && Session.seaState ? Session.seaState().v : null;
-      const place = opts.place && sea ? placeScene() : null;
+      const place = opts.place && sea ? (typeof opts.place === 'object' ? opts.place : placeScene()) : null;
       const palette = place ? placePalette(place) : mood === 'install' && sea ? 'golden' : mood === 'process' && sea ? 'process' : 'evening';
       renderer.setScene({ mood, living, birds: false, palette, sud, place, placeGrow: place && duration ? duration + INTRO_GUESS : 0, sparkle: sea && mood !== 'process', clouds: !!opts.breathing });
       renderer.configure(p);
@@ -100,7 +101,7 @@ const BLS = (() => {
       renderer.draw(0, INTRO ? 1 : 0);
       WakeLock.on();
 
-      let t0 = null, pausedAt = null, pausedTotal = 0, nextHalf = 0, done = false, nextBreath = 0, sinking = false;
+      let t0 = null, hold = false, pausedAt = null, pausedTotal = 0, nextHalf = 0, done = false, nextBreath = 0, sinking = false;
       const voiced = [];
       let raf = 0, timer = 0, startedSweep = false, lastShownSec = -1, dimTimer = 0, startedAmbient = false, lastSwell = -1;
       let nextCue = 0, lastInstr = null, lastWord = null;
@@ -185,16 +186,25 @@ const BLS = (() => {
         }
       }
 
+      function toWallClock() {
+        const e = elapsed();
+        audioOk = false;
+        Sound.cancelAll(); Sound.stopSweep(0.05); Sound.stopAmbient(0.05); startedSweep = false;
+        t0 = performance.now() / 1000 - e - pausedTotal;
+      }
+
       function frame() {
         if (done) return;
         if (!wdDone && pausedAt == null && performance.now() - wdWall > 700) {
           wdDone = true;
-          if (Sound.now() - wdAudio < 0.15) {
-            const e = elapsed();
-            audioOk = false;
-            Sound.cancelAll(); Sound.stopSweep(0.05); Sound.stopAmbient(0.05); startedSweep = false;
-            t0 = performance.now() / 1000 - e - pausedTotal;
-          }
+          if (Sound.now() - wdAudio < 0.15) toWallClock();
+        }
+        /* Valt het geluid halverwege weg (telefoontje, koptelefoon eruit), dan staat de audioklok stil. Ga dan op de schermklok verder. */
+        if (audioOk && wdDone && pausedAt == null) {
+          const a0 = Sound.now(), w0 = performance.now();
+          if (a0 !== lastA) { lastA = a0; stall = 0; } else stall += Math.min(100, w0 - lastW);
+          lastW = w0;
+          if (stall > 800) toWallClock();
         }
         const t = elapsed();
         let a = 1;
@@ -285,7 +295,9 @@ const BLS = (() => {
       }
 
       function togglePause() {
-        if (done || t0 == null || sinking) return;
+        if (done || sinking) return;
+        /* Tijdens het aftellen: het aftellen wacht. */
+        if (t0 == null) { hold = !hold; pausedEl.hidden = !hold; setPauseBtn(hold); return; }
         if (pausedAt == null) {
           pausedAt = clock();
           Sound.cancelAll();
@@ -295,9 +307,13 @@ const BLS = (() => {
           let k = 0;
           while (hitTime(k, p) < e - 0.001 && k < 100000) k++;
           nextHalf = k;
+          /* Een hogere toon die al klaarstond maar nog niet klonk, telt niet mee. */
+          if (task) task.targets = task.targets.filter((x) => x.t <= e);
           pausedEl.hidden = false;
           setPauseBtn(true);
         } else {
+          Sound.ensure();
+          stall = 0; lastW = performance.now();
           pausedTotal += clock() - pausedAt;
           pausedAt = null;
           if (opts.breathing) { const e2 = elapsed(); let n = 0; while (breathAt(n) < e2 - 0.001 && n < 100000) n++; nextBreath = n; }
@@ -312,6 +328,7 @@ const BLS = (() => {
       function finish(completed) {
         if (done) return;
         done = true;
+        count.hidden = true;
         clearInterval(timer);
         clearTimeout(dimTimer);
         voiced.forEach((x) => clearTimeout(x));
@@ -341,7 +358,7 @@ const BLS = (() => {
       }
 
       /* Stop werkt altijd meteen. Tijdens het ondergaan is de set al af, dus telt hij als afgerond. */
-      cur = { stop: () => finish(sinking), togglePause, paused: () => pausedAt != null, tap: task ? tap : null };
+      cur = { stop: () => finish(sinking), togglePause, paused: () => pausedAt != null || hold, tap: task ? tap : null };
 
       const cd = opts.countdown ?? p.countdown ?? 0;
       if (cd > 0) {
@@ -353,9 +370,11 @@ const BLS = (() => {
             count.textContent = String(i);
             count.classList.remove('pop'); void count.offsetWidth; count.classList.add('pop');
             await sleep(750);
+            while (hold && !done) await sleep(100);
           }
+          if (done) return;
           count.hidden = true;
-          if (opts.prelude) instr.textContent = opts.instruction || followText(p);
+          if (opts.prelude) instr.textContent = say0;
           begin();
         })();
       } else {

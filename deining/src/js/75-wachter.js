@@ -25,8 +25,12 @@ function eventGroups(list) {
   return groups;
 }
 const lastSud = (e) => (e.sudEnd != null ? e.sudEnd : e.sudStart);
-/* Later cijfer over een sessie: na een week, na een dag, of bij de volgende sessie. */
-function laterSud(e) { return [e.fu7, e.fu1, e.reeval].find((v) => v != null && v >= 0); }
+/* Later cijfer over een sessie: na een dag, bij de volgende sessie of na een week. Het laatst gegeven cijfer telt. */
+function laterSud(e) {
+  let best = null;
+  [[e.fu1, e.fu1At], [e.reeval, e.reevalAt], [e.fu7, e.fu7At]].forEach(([v, at]) => { if (v != null && v >= 0 && (!best || (at || 0) >= best.at)) best = { v, at: at || 0 }; });
+  return best ? best.v : undefined;
+}
 
 const Watch = {
   /* De patronen van nu. key verandert als er iets bij komt, zodat 'Begrepen' alleen dit geldt. */
@@ -136,8 +140,8 @@ function bindRealLife(root, d) {
     if (!b) return;
     if (b.dataset.rlLater != null) { RealLife.later.add(d.e.id); box.remove(); return; }
     if (b.dataset.rlDate != null) {
-      const v = $('#rl-date', box).value;
-      if (!isDayKey(v)) return;
+      const f = $('#rl-date', box), v = f.value;
+      if (!isDayKey(v) || v < dayKey(Date.now())) { if (f.reportValidity) f.reportValidity(); return; }
       Journal.update(d.e.id, { eventAt: v, eventHow: null });
       say('Genoteerd', 'De dag erna vraag ik hoe het ging.');
       return;

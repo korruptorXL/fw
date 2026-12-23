@@ -25,9 +25,11 @@ function tplPlain(str, vars = {}) {
 const Store = {
   prefix: 'deining.',
   mem: {},
+  /* Sleutels waarvan het bewaren mislukte (opslag vol): dan is het geheugen nieuwer dan wat er in localStorage staat. */
+  stale: new Set(),
   get(key, fallback) {
     let v = null;
-    try { v = localStorage.getItem(this.prefix + key); } catch (e) { v = null; }
+    if (!this.stale.has(key)) { try { v = localStorage.getItem(this.prefix + key); } catch (e) { v = null; } }
     if (v == null && Object.prototype.hasOwnProperty.call(this.mem, key)) v = this.mem[key];
     if (v == null) return fallback;
     try { return JSON.parse(v); } catch (e) { return fallback; }
@@ -35,10 +37,11 @@ const Store = {
   set(key, val) {
     const json = JSON.stringify(val);
     this.mem[key] = json;
-    try { localStorage.setItem(this.prefix + key, json); return true; } catch (e) { return false; }
+    try { localStorage.setItem(this.prefix + key, json); this.stale.delete(key); return true; } catch (e) { this.stale.add(key); return false; }
   },
   remove(key) {
     delete this.mem[key];
+    this.stale.delete(key);
     try { localStorage.removeItem(this.prefix + key); } catch (e) { /* niets */ }
   }
 };
@@ -49,17 +52,28 @@ class Signal extends Error {
 }
 
 const WakeLock = {
-  lock: null,
+  lock: null, want: false, busy: false,
   native(on) { try { if (window.deiningNative && window.deiningNative.wake) window.deiningNative.wake(on); } catch (e) { /* niets */ } },
   async on() {
-    if (Settings.g().wake) this.native(true);
+    this.want = !!Settings.g().wake;
+    if (this.want) this.native(true);
+    await this.acquire();
+  },
+  /* De browser laat het slot los zodra de pagina uit beeld is. Kom je terug, dan vragen we het opnieuw (zie 90-app.js). */
+  async acquire() {
+    if (!this.want || this.lock || this.busy || document.hidden || !('wakeLock' in navigator)) return;
+    this.busy = true;
     try {
-      if (!Settings.g().wake || this.lock || !('wakeLock' in navigator)) return;
-      this.lock = await navigator.wakeLock.request('screen');
-      this.lock.addEventListener && this.lock.addEventListener('release', () => { this.lock = null; });
+      const l = await navigator.wakeLock.request('screen');
+      if (!this.want) { try { await l.release(); } catch (e) { /* niets */ } } else {
+        this.lock = l;
+        if (l.addEventListener) l.addEventListener('release', () => { if (this.lock === l) this.lock = null; });
+      }
     } catch (e) { this.lock = null; }
+    this.busy = false;
   },
   async off() {
+    this.want = false;
     this.native(false);
     try { if (this.lock) await this.lock.release(); } catch (e) { /* niets */ }
     this.lock = null;

@@ -101,9 +101,19 @@ const lum = (p, fx, fy, w, h) => p.evaluate(([fx, fy, w, h]) => {
     check(pv, 'voorbeeld van je plek tekent mee');
     await p.screenshot({ path: path.join(SHOTS, 'v16-plek-kiezen.png') });
     await B(p, 'Verder');
+    /* 1.7.1: bewaren pas aan het eind van de oefening */
+    await W(p, 'Ga er in gedachten naartoe'); await B(p, 'Ik ben er');
+    await W(p, 'Welk gevoel'); await B(p, 'Verder');
+    await W(p, 'Waar voel je dat'); await B(p, 'Verder');
+    await W(p, 'Houd het beeld'); await B(p, 'Start');
+    await p.waitForSelector('#bls.on'); await wait(p, 400); await p.click('#bls-stop');
+    await W(p, 'Hoe is het beeld'); await tapL(p, p.locator('.choice', { hasText: 'Vager' }));
+    await W(p, 'Zonder licht'); await B(p, 'Verder');
+    await W(p, 'Welk woord'); await p.fill('#g-text', 'rust'); await B(p, 'Verder');
+    await W(p, 'Zeg het woord'); await B(p, 'Verder');
+    await W(p, 'Wil je oefenen');
     const cp = await p.evaluate(() => JSON.parse(localStorage.getItem('deining.calmPlace') || 'null'));
     check(cp && cp.scene && cp.scene.items.join() === 'eiland,vuurtoren,huisje,boot' && cp.scene.light === 'avond', 'plek bewaard: ' + JSON.stringify(cp && cp.scene));
-    await W(p, 'Ga er in gedachten naartoe');
     await p.context().close();
   }
 
@@ -134,7 +144,7 @@ const lum = (p, fx, fy, w, h) => p.evaluate(([fx, fy, w, h]) => {
     await tapL(p, p.locator('.sheet button', { hasText: 'Nu verwerken' }).first());
     await p.waitForSelector('.g-msg', { timeout: 15000 });
     const left = await p.evaluate(() => JSON.parse(localStorage.getItem('deining.vaults') || '[]'));
-    check(left.length === 0, 'bovengehaald: de bergplaats is leeg');
+    check(left.length === 1, 'bovengehaald: het blijft liggen tot het verwerken echt begint (zie v171.js)');
     await p.context().close();
   }
 

@@ -10,6 +10,12 @@ const phase = (i) => Session.phase(PH[i], i);
 
 function saveDraft(s) { Store.set('draft', s); }
 function clearDraft() { Store.remove('draft'); }
+/* Alleen de halve sessie van nu weggooien. Een eerdere die nog afgesloten moet worden, blijft staan. */
+function dropDraft(s) { const d = Store.get('draft', null); if (!d || d.id === s.id) clearDraft(); }
+/* Het laatste moment waarop er in een halve sessie iets gebeurde. */
+function lastTouched(d) { return Math.max(d.startedAt || 0, ...(d.sudHistory || []).concat(d.notes || []).map((x) => (x && x.t) || 0)); }
+/* Direct stoppen nadat het laatste cijfer al gegeven was, is gewoon een afgeronde sessie. */
+const stopStatus = (s) => (s.done ? 'afgerond' : 'gestopt');
 function pairPC(nc) {
   for (const g of LISTS.cognitions) for (const it of g.items) if (it[0] === nc) return it[1];
   return '';
@@ -135,10 +141,10 @@ async function runProtocol(opts = {}) {
   } catch (e) {
     if (e instanceof Signal) {
       if (e.kind === 'close-careful') redirect = await careful(s);
-      else if (e.kind === 'exit') { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); }
+      else if (e.kind === 'exit') { if (s.sudStart != null) finishSession(s, stopStatus(s)); else dropDraft(s); }
     } else {
       console.error(e);
-      try { if (s.sudStart != null) finishSession(s, 'gestopt'); } catch (e2) { /* niets */ }
+      try { if (s.sudStart != null) finishSession(s, stopStatus(s)); } catch (e2) { /* niets */ }
     }
   }
   /* Na afronden: even een rustig slotbeeld (zonsopgang, of nacht na zorgvuldig afsluiten). */
@@ -155,7 +161,7 @@ async function runProtocol(opts = {}) {
 
 async function careful(s) {
   try { await closeIncomplete(s, {}); return s.offer || null; } catch (e) {
-    if (e instanceof Signal) { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); } else console.error(e);
+    if (e instanceof Signal) { if (s.sudStart != null) finishSession(s, stopStatus(s)); else dropDraft(s); } else console.error(e);
   }
 }
 
@@ -169,7 +175,8 @@ async function flow(s, opts = {}) {
     });
   }
   const draft = Store.get('draft', null);
-  if (draft && draft.status === 'bezig' && draft.id !== s.id) { await closeDraft(draft); s.justClosed = true; }
+  if (draft && draft.status === 'bezig' && draft.done) { draft.status = 'afgerond'; draft.endedAt = lastTouched(draft); Journal.add(summarize(draft)); clearDraft(); }
+  else if (draft && draft.status === 'bezig' && draft.id !== s.id) { await closeDraft(draft); s.justClosed = true; }
   /* Net een afgebroken sessie afgerond: dan is de vraag naar vaak verwerken niet op zijn plek. */
   const often = s.justClosed ? 'ok' : await tooOftenCheck();
   if (often !== 'ok') return often === 'calm' ? 'calm' : null;
@@ -186,6 +193,8 @@ async function flow(s, opts = {}) {
   const as = cont && cont.continue ? await reassess(s, cont.prev) : await assess(s, opts.example);
   if (as !== 'ok') return as === 'calm' ? 'calm' : null;
   saveDraft(s);
+  /* Nu begint het echt: wat je bovenhaalde, ligt niet meer in de bergplaats (tenzij je met iets anders verdergaat). */
+  if (opts.vault && (!(cont && cont.continue) || normText(s.label) === normText(opts.label))) Vault.take(opts.vault);
   let loops = 0;
   for (;;) {
     let d = await desensitize(s, loops > 0);
@@ -194,6 +203,11 @@ async function flow(s, opts = {}) {
     if (s.type === 'flashforward' && !s.pc) { const w = await ffWantPC(s); if (!w) break; }
     const i = await install(s);
     if (i === 'back' && loops < 3) { loops++; continue; }
+    if (i === 'back') {
+      await ask({ text: ['Er blijft iets opkomen. Voor vandaag is dit genoeg.', 'We sluiten nu rustig af. Een volgende keer kun je verder.'], actions: [A.next('Afsluiten')] });
+      await closeIncomplete(s, {});
+      return s.offer || null;
+    }
     break;
   }
   await bodyScan(s);
@@ -252,7 +266,7 @@ async function closeDraft(d) {
   });
   await ask({ text: T.container, input: { type: 'vessel' }, actions: [A.next()] });
   d.status = 'niet afgerond';
-  d.endedAt = d.endedAt || Date.now();
+  d.endedAt = d.endedAt || lastTouched(d);
   Journal.add(summarize(d));
   clearDraft();
   Session.light(0, 0);
@@ -313,6 +327,7 @@ async function screening(s) {
     });
     if (r2.value === 'stop') return 'stop';
     s.audioOnly = true;
+    Session.state.audioOnly = true;
   }
   const pc = await pcScreen();
   if (pc !== 'ok') return pc;
@@ -482,7 +497,9 @@ async function assess(s, exampleId) {
     } else {
       const before = s.type;
       await chooseType(s);
-      if (before && before !== s.type) { s.label = ''; s.example = null; s.image = ''; s.ffChain = []; }
+      if (before && before !== s.type) {
+        Object.assign(s, { label: '', example: null, image: '', ffChain: [], nc: '', pc: '', emotions: [], body: [], vocStart: null, vocNow: null, sudStart: null, sudNow: null, sudHistory: [], sharpened: false });
+      }
     }
     const r = s.type === 'herinnering' ? await assessMemory(s) : await assessFlash(s);
     if (r !== 'back') return r;
@@ -738,7 +755,12 @@ async function reassess(s, prev) {
 
 async function timeCheck(s) {
   const min = Math.round((Date.now() - s.startedAt) / 60000);
-  if (min >= 65 && !s.warned65) {
+  /* 'Nog één set' is ook echt nog één set. */
+  if (s.warned65) {
+    await ask({ text: ['Dat was de laatste set voor vandaag. We sluiten nu rustig af.'], actions: [A.next('Afsluiten')] });
+    return 'close';
+  }
+  if (min >= 65) {
     s.warned65 = true;
     const r = await ask({ text: T.time65, actions: [{ label: 'Nog één set', value: 'go', kind: 'ghost' }, { label: 'Afsluiten', value: 'close', kind: 'primary' }] });
     return r.action === 'close' ? 'close' : 'ok';
@@ -940,7 +962,7 @@ async function checkTarget(s) {
     if (q.value === 'calm') await miniCalmPlace();
   }
   const w = await ask({
-    text: [v >= 9 ? '' : trend, 'Wat is er nu nog het naarst aan? Je mag het opschrijven, of alleen voor jezelf benoemen.'].filter(Boolean),
+    text: [v >= 9 || v === 1 ? '' : trend, 'Wat is er nu nog het naarst aan? Je mag het opschrijven, of alleen voor jezelf benoemen.'].filter(Boolean),
     input: { type: 'text', placeholder: 'bijv. de toon waarop het gezegd werd' },
     actions: [{ label: 'Alleen voor mezelf', value: 'skip', kind: 'ghost' }, A.start()]
   });
@@ -1149,20 +1171,24 @@ async function futureTemplate(s) {
 async function realLife(s) {
   phase(6);
   if (s.type === 'flashforward') {
-    const r = await ask({
-      text: ['Wanneer is het zover: {label}?', 'De dag erna vraag ik op het beginscherm hoe het ging. Alleen als je dat wilt.'],
-      vars: { label: s.label }, input: { type: 'date', min: dayKey(Date.now()) },
-      actions: [{ label: 'Overslaan', value: 'skip', kind: 'ghost' }, A.next()]
-    });
-    if (r.action !== 'skip' && isDayKey(r.value)) s.eventAt = r.value;
-    return;
+    let past = false;
+    for (;;) {
+      const r = await ask({
+        text: [past ? 'Die dag is al geweest. Kies een dag die nog komt.' : '', 'Wanneer is het zover: {label}?', 'De dag erna vraag ik op het beginscherm hoe het ging. Alleen als je dat wilt.'],
+        vars: { label: s.label }, input: { type: 'date', min: dayKey(Date.now()) },
+        actions: [{ label: 'Overslaan', value: 'skip', kind: 'ghost' }, A.next()]
+      });
+      if (r.action === 'skip' || !isDayKey(r.value)) return;
+      past = r.value < dayKey(Date.now());
+      if (!past) { s.eventAt = r.value; saveDraft(s); return; }
+    }
   }
   const r = await ask({
     text: ['Wat je nu in gedachten hebt geoefend, wordt sterker als je het ook een keer in het echt doet.', 'Welke kleine stap wil je de komende week zetten? Hoe kleiner, hoe beter.'],
     input: { type: 'text', placeholder: 'bijv. die collega gewoon gedag zeggen', max: 140 },
     actions: [{ label: 'Overslaan', value: 'skip', kind: 'ghost' }, A.next()]
   });
-  if (r.action !== 'skip' && r.value) s.step = r.value;
+  if (r.action !== 'skip' && r.value) { s.step = r.value; saveDraft(s); }
 }
 
 /* 1.7.0: positief afsluiten, een vaste stap uit het standaardprotocol. Eén vraag, en na een afgeronde sessie een paar
@@ -1187,6 +1213,9 @@ async function closeComplete(s) {
     input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: s.sudNow ?? 0 }, actions: [A.next()]
   });
   s.sudEnd = r.value;
+  s.done = true;
+  saveDraft(s);
+  Session.state.closing = s.sudEnd < 3;
   const lines = ['Bij de start was het een ' + s.sudStart + ', nu een ' + s.sudEnd + '.'];
   if (s.vocStart != null && s.vocEnd != null) lines.push('De helpende gedachte voelde eerst als een ' + s.vocStart + ' van 7, nu als een ' + s.vocEnd + '.');
   if (s.sudEnd >= 3) lines.push('Er is nog wat over. Dat is prima: een volgende keer kun je verder, ik vraag er dan naar.');
@@ -1206,22 +1235,23 @@ async function closeIncomplete(s, opt = {}) {
   phase(6);
   if (s.sudStart == null) {
     await ask({ text: ['Prima. Je kunt altijd een andere keer terugkomen.'], actions: [A.next('Naar het begin')] });
-    clearDraft();
+    dropDraft(s);
     return;
   }
+  Session.state.closing = true;
+  s.done = false;
   Session.light(0, 0.85);
   await ask({ title: 'Zorgvuldig afsluiten', text: ['Het is helemaal goed om nu te stoppen. We sluiten zorgvuldig af, zodat je de rest kunt laten rusten.'], actions: [A.next()] });
   await ask({ title: 'De bergplaats', text: T.container, input: { type: 'vessel', word: s.label }, actions: [A.next()] });
   const k = await ask({ text: ['Is het opgeborgen?'], input: { type: 'choices', options: [{ value: 'yes', label: 'Het zit erin' }, { value: 'stuck', label: 'Er blijft iets hangen' }] } });
   if (k.value === 'stuck') await ask({ text: ['Dat is ook goed. Geef het voor nu een plekje, bijvoorbeeld op een briefje voor later. Je hoeft er nu niets mee.'], actions: [A.next()] });
-  const cp = Store.get('calmPlace', null);
+  const cp = Store.get('calmPlace', null), calm = calmProfile(s);
   await ask({
     text: cp && cp.place
-      ? ['Ga nu naar je rustige plek: {place}.' + (cp.word ? ' Zeg in gedachten {word}.' : ''), 'Volg het licht, rustig. Voel hoe de rust terugkomt.']
-      : ['Zet je voeten op de grond en voel de stoel onder je. Kijk om je heen en noem drie dingen die je ziet.', 'Denk dan aan een plek waar je je rustig voelt, en volg het licht.'],
+      ? ['Ga nu naar je rustige plek: {place}.' + (cp.word ? ' Zeg in gedachten {word}.' : ''), forMode(calm, 'Volg het licht, rustig. Voel hoe de rust terugkomt.')]
+      : ['Zet je voeten op de grond en voel de stoel onder je. Kijk om je heen en noem drie dingen die je ziet.', forMode(calm, 'Denk dan aan een plek waar je je rustig voelt, en volg het licht.')],
     vars: cp ? { place: cp.place, word: cp.word } : {}, actions: [A.start()]
   });
-  const calm = calmProfile(s);
   await BLS.run({ living: true, profile: calm, cycles: Math.max(8, calm.cycles), instruction: 'Rustig. Voel de rust.', countdown: 0, place: true });
   await positiveClose(s, false);
   const st = await ask({ text: ['Hoeveel spanning voel je nu, van 0 tot 10?'], input: { type: 'scale', kind: 'stress', min: 0, max: 10, value: 3 }, actions: [A.next()] });
