@@ -73,6 +73,9 @@ const Haptics = {
 
 const fmtDay = (ts) => new Date(ts).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtShort = (ts) => new Date(ts).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+/* Een dag als 'jjjj-mm-dd' in de eigen tijdzone (voor de datum van een flashforward). */
+function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+const isDayKey = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s + 'T12:00:00').getTime());
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 
 /* Kleuren */

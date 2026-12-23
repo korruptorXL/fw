@@ -90,6 +90,7 @@ const T = {
     { value: 'calmer', label: 'Het wordt rustiger of neutraler' },
     { value: 'same', label: 'Het blijft hetzelfde' },
     { value: 'stronger', label: 'Het wordt heftiger' },
+    { value: 'away', label: 'Ik voel me ver weg, wazig of verdoofd', hint: 'dan aarden we eerst' },
     { value: 'big', label: 'Er komt iets groots of ouds op', hint: 'bijvoorbeeld iets uit je jeugd' },
     { value: 'pause', label: 'Ik wil even pauzeren' }
   ],
@@ -160,6 +161,16 @@ const T = {
   time65: ['Je bent al meer dan een uur bezig. Ik raad je aan om nu af te sluiten. Wat over is, kan een volgende keer.'],
 
   /* versterken */
+  /* 1.7.0: wegdrijven of verdoven tijdens het verwerken. Eerst terug naar hier en nu, daarna korter en lichter. */
+  away: ['Goed dat je dit merkt. We stoppen even met verwerken.', 'Houd je ogen open. Zet beide voeten op de grond en druk ze stevig in de vloer.', 'Noem hardop drie dingen die je ziet, en twee geluiden die je hoort. Je bent hier, het is nu.'],
+  away2: ['We doen het nog een keer, wat steviger.', 'Ga staan als dat kan. Wissel je gewicht van je linkervoet naar je rechtervoet, en terug. Voel de vloer.', 'Zeg hardop welke dag het is en waar je bent. Pak iets kouds of ruws vast, en voel hoe het is.'],
+  awayAsk: ['Hoe is het nu? Ben je er weer bij?'],
+  awayAgain: ['Je dreef nog een keer weg. Dan is verder verwerken nu niet verstandig: als je er niet helemaal bij bent, verwerk je ook niet goed.', 'Ik raad je aan om zorgvuldig af te sluiten. Dat is geen mislukking, je let juist goed op jezelf.'],
+  awayGo: ['Fijn. We gaan rustig verder, met een kortere en langzamere set. Houd je ogen open.', 'Merk je dat je weer wegdrijft, stop dan en zeg het me na de set.'],
+  awayInstr: 'Ogen open. Volg het licht, en blijf hier.',
+  awayInstrSound: 'Ogen open. Luister naar de tonen, en blijf hier.',
+  awayAdvice: 'Je voelde je vandaag een paar keer ver weg of verdoofd. Gebeurt dat vaker, ook buiten Deining, bespreek het dan met je huisarts of een therapeut, en verwerk niet verder in je eentje.',
+
   installCont: ['Houd het voorval en de woorden samen vast.', 'Voel de woorden, en volg het licht.', 'Laat de woorden steviger worden.'],
 
   /* afronden */

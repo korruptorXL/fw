@@ -2,7 +2,7 @@
 
 const Journal = {
   all() { const a = Store.get('journal', []); return Array.isArray(a) ? a : []; },
-  save(a) { Store.set('journal', a.slice(0, 400)); },
+  save(a) { Store.set('journal', a.slice(0, 1000)); },
   add(e) { const a = this.all(); a.unshift(e); this.save(a); },
   update(id, patch) {
     const a = this.all();
@@ -25,6 +25,8 @@ const App = {
     if (this.preview) { this.preview.stop(); this.preview = null; }
     Speech.stop();
     const root = $('#app');
+    /* Waar je vandaan komt, voor schermen met een knop terug. */
+    if (this.view !== name) this.from = this.view;
     this.view = name;
     if (name === 'disclaimer') renderDisclaimer(root, params);
     else if (name === 'calm') renderCalmMenu(root);
@@ -32,6 +34,7 @@ const App = {
     else if (name === 'journal') renderJournal(root);
     else if (name === 'help') renderHelp(root);
     else if (name === 'examples') renderExamples(root);
+    else if (name === 'overview') renderOverview(root, params);
     else { this.view = 'home'; renderHome(root); }
     window.scrollTo(0, 0);
   }
@@ -125,6 +128,8 @@ const Session = (() => {
     ph = { name: name || '', idx: idx == null ? null : idx };
     const n = $('#s-phase-name');
     if (n) n.textContent = ph.name;
+    /* 1.7.0: het bootje in de band vaart een stuk verder (of terug); bij een pauze blijft het waar het is. */
+    if (kind === 'emdr' && ph.idx != null && band) band.sail(ph.idx, placeScene());
     const d = $('#s-dots');
     if (!d) return;
     if (kind !== 'emdr' || ph.idx == null) { d.innerHTML = ''; d.removeAttribute('aria-label'); return; }
@@ -233,6 +238,8 @@ const FollowUp = {
   due(now = Date.now()) {
     for (const e of Journal.all()) {
       if (e.kind !== 'emdr' || e.status !== 'afgerond' || !e.endedAt) continue;
+      /* 1.7.0: is het moment van een flashforward geweest, dan vraagt de terugblik daarnaar in plaats van naar het beeld. */
+      if (e.eventHow != null || (isDayKey(e.eventAt) && dayKey(now) > e.eventAt)) continue;
       const age = now - e.endedAt;
       if (age > 30 * 86400000) continue;
       if (this.later.has(e.id)) continue;
@@ -276,6 +283,9 @@ function bindFollowUp(root, d) {
       } else {
         box.innerHTML = '<h3>Terugblik</h3><p>' + (v <= end ? 'Fijn: het is rustig gebleven. ' : 'Het is ongeveer gebleven waar het was. ') + 'Aan het eind was het een ' + end + ', nu een ' + v + '. Het staat in je logboek.</p>';
       }
+      /* 1.7.0: na de terugblik van een week ook de kleine stap in het echt. */
+      const st = d.kind === 'week' && !$('#rl') ? RealLife.due() : null;
+      if (st && st.kind === 'step' && st.e.id === d.e.id) { box.insertAdjacentHTML('afterend', realLifeHtml(st)); bindRealLife(box.parentElement, st); }
     }
   });
 }
@@ -284,7 +294,11 @@ const HOME_PROFILE = Object.assign({}, PROFILE_DEFAULTS.calm, { bpm: 24, size: 2
 
 function renderHome(root) {
   const last = Journal.lastEmdr();
-  const fu = FollowUp.due();
+  /* Hooguit één vraag tegelijk: eerst hoe het moment zelf ging, dan de terugblik, dan de kleine stap. */
+  const rl0 = RealLife.due();
+  const fu = rl0 && rl0.kind === 'event' ? null : FollowUp.due();
+  const rl = fu ? null : rl0;
+  const wt = Watch.open();
   const lastLine = last
     ? '<span class="m-last">Vorige keer: ' + esc(last.label) + (last.sudStart != null ? ', spanning ' + last.sudStart + ' naar ' + (last.sudEnd ?? '?') : '') + '</span>'
     : '';
@@ -306,7 +320,9 @@ function renderHome(root) {
     '<span class="m-meta">Stap voor stap, 20 tot 45 minuten</span>' + lastLine + '<span class="m-go">' + ICON.chevron + '</span></button>' +
     '</div>' +
     '<p class="wrap modules-note">Twijfel je of iets klein genoeg is om zelf te verwerken? <button type="button" class="link-btn" data-go="examples">Bekijk voorbeelden</button></p>' +
+    (rl ? '<div class="wrap">' + realLifeHtml(rl) + '</div>' : '') +
     (fu ? '<div class="wrap">' + followUpHtml(fu) + '</div>' : '') +
+    (wt ? '<div class="wrap">' + watchHtml(wt, true) + '</div>' : '') +
     vaultHomeHtml() +
     '<div class="wrap quick"><h3>Meteen beginnen</h3><div class="quick-row">' +
     '<button type="button" class="qbtn" data-calm="vlinder">Vlinderknuffel<span>3 minuten tikken</span></button>' +
@@ -320,8 +336,10 @@ function renderHome(root) {
   const sky = Sky.at();
   const prof = Object.assign({}, HOME_PROFILE, { color: sky.orb, glow: sky.stars ? 60 : HOME_PROFILE.glow });
   if (fu) bindFollowUp(root, fu);
+  if (rl) bindRealLife(root, rl);
+  if (wt) bindWatch(root, wt);
   bindVaultHome(root);
-  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.63, living: livingOn(), birds: livingOn(), palette: 'live', place: placeScene() });
+  App.preview = startPreview($('#home-canvas'), prof, { horizon: 0.63, living: livingOn(), birds: livingOn(), palette: 'live', place: placeScene(), residents: livingOn() });
   $('#home-canvas').dataset.sky = Sky.word(sky);
   bindSea($('.home-scene', root), App.preview);
 }
@@ -417,7 +435,7 @@ function renderProfile(body, name) {
     ctlRange('bpm', 'Tempo', 20, 240, 2, p, (v) => v + ' per minuut, ' + bpmZone(+v)) +
     '<p class="hint">Hoe vaak per minuut het licht een kant raakt. Rustig (tot 75) is fijn om te ontspannen, standaard (75 tot 135) voor verwerken.</p>' +
     ctlRange('cycles', 'Setlengte', 4, 80, 1, p, (v) => v + ' keer heen en weer, ' + setSeconds(p, +v) + ' s') +
-    (name === 'process' ? '<p class="hint">Bij het versterken van de helpende gedachte en het toekomstbeeld gaat het licht vanzelf ongeveer half zo snel en kort: ' + INSTALL_CYCLES + ' keer heen en weer, zonder aftellen (het toekomstfilmpje ' + FUTURE_PASSES / 2 + ' keer). Zo blijft de gedachte helder.</p>' : '') +
+    (name === 'process' ? '<p class="hint">De helpende gedachte versterk je op ditzelfde tempo, maar kort: ongeveer ' + PC_SECONDS + ' seconden, zonder aftellen. Het toekomstfilmpje en het prettige gevoel gaan vanzelf ongeveer half zo snel, en ook kort: ' + INSTALL_CYCLES + ' of ' + FUTURE_PASSES / 2 + ' keer heen en weer. Zo blijven ze helder.</p>' : '') +
     ctlSeg('countdown', 'Aftellen voor een set', OPT.countdown, p) + ctlToggle('fade', 'Zacht beginnen en eindigen', p) +
     '</section>' +
     (name === 'process'
@@ -538,7 +556,7 @@ function renderGeneral(body) {
       : '<p class="hint">Deze browser kan geen tekst voorlezen.</p>') +
     '</section>' +
     '<section class="set-sec"><h2>Weergave</h2>' + ctlToggle('living', 'Levende zee', g) +
-    '<p class="hint">Het licht komt bij elke set op uit zee en gaat aan het eind weer onder, en het water rimpelt waar het omkeert. Golven die met je ademhaling meedeinen, af en toe vogels langs de horizon, en licht dat warmer wordt als je spanning zakt. De zee bovenin volgt je spanningscijfer: hoe hoger, hoe ruwer de zee en hoe donkerder de lucht. Na het afronden komt de zon op. Het lichtje glinstert op het water zoals de zon. Tijdens het verwerken blijft het water zelf stil. Gaat vanzelf uit als je apparaat minder beweging vraagt.</p>' +
+    '<p class="hint">Het licht komt bij elke set op uit zee en gaat aan het eind weer onder, en het water rimpelt waar het omkeert. Golven die met je ademhaling meedeinen, af en toe vogels langs de horizon, en licht dat warmer wordt als je spanning zakt. De zee bovenin volgt je spanningscijfer: hoe hoger, hoe ruwer de zee en hoe donkerder de lucht. Na het afronden komt de zon op. Het lichtje glinstert op het water zoals de zon. Tijdens het verwerken blijft het water zelf stil. Een bootje bovenin vaart mee met de stappen van je sessie. Soms zie je een zeehond, een zeilboot, dolfijnen of een walvis, en ’s nachts staan je sessies als sterren aan de hemel. Of er een dier langskomt, hangt nooit af van je cijfer. Gaat vanzelf uit als je apparaat minder beweging vraagt.</p>' +
     ctlToggle('reveal', 'Tekst rustig laten verschijnen', g) + ctlToggle('wake', 'Scherm aan laten tijdens oefeningen', g) + '</section>' +
     '<section class="set-sec"><h2>Klanken</h2>' + ctlToggle('waves', 'Golven op de maat bij rust en versterken', g) +
     '<p class="hint">Bij elke tik spoelt er zacht een golf aan aan de kant waar het licht omkeert. Bij verwerken niet: dan blijft het geluid zo eenvoudig mogelijk.</p>' +
@@ -555,10 +573,11 @@ function renderGeneral(body) {
     '<li><span>Rustige plek' + (cp && cp.place ? ': ' + esc(cp.place) : ': nog niet gemaakt') + '</span>' + (cp ? '<button type="button" class="link-btn" data-wipe="calmPlace">Wissen</button>' : '') + '</li>' +
     '<li><span>Krachtbronnen: ' + (Array.isArray(res) ? res.length : 0) + '</span>' + (Array.isArray(res) && res.length ? '<button type="button" class="link-btn" data-wipe="resources">Wissen</button>' : '') + '</li>' +
     '<li><span>Logboek: ' + nJ + (nJ === 1 ? ' item' : ' items') + '</span>' + (nJ ? '<button type="button" class="link-btn" data-wipe="journal">Wissen</button>' : '') + '</li>' +
-    '</ul>' +
+    '</ul>' + backupHtml() +
     '<div class="gen-btns"><button type="button" class="btn ghost" id="gen-reset">Alle instellingen terugzetten</button><button type="button" class="btn ghost" id="gen-intro">Uitleg en test opnieuw tonen</button></div>' +
     '</section></div>';
 
+  bindBackup(body, () => renderGeneral(body));
   Speech.onVoices(() => { if (body.isConnected && $('#gen-voice', body) && Speech.voices().length !== voices.length) renderGeneral(body); });
   body.onclick = async (e) => {
     const b = e.target.closest('button');
@@ -635,7 +654,7 @@ function dumbbell(a, b, max, label) {
 
 /* Een klein zeegezicht per sessie: links het begin, rechts het eind. Hoe hoger de spanning, hoe
    hoger de golven en hoe grauwer de lucht; zakt de spanning, dan wordt de zee glad en komt de zon op. */
-function seaTile(values, max, id) {
+function seaTile(values, max, id, animal) {
   const vs = (values || []).filter((v) => v != null && !Number.isNaN(+v)).map((v) => clamp(+v, 0, max));
   if (!vs.length) return '';
   if (vs.length === 1) vs.push(vs[0]);
@@ -662,7 +681,7 @@ function seaTile(values, max, id) {
     '<rect width="' + W + '" height="' + H + '" fill="url(#' + gid + 's)"/>' +
     '<circle cx="' + (W - 54) + '" cy="' + sunY.toFixed(1) + '" r="16" fill="url(#' + gid + 'g)" opacity="' + sunA + '"/>' +
     '<path d="' + d + '" fill="url(#' + gid + 'w)"/>' +
-    '<path d="' + d.replace(/^M0 \d+ L/, 'M').replace(/ L\d+ \d+ Z$/, '') + '" fill="none" stroke="rgba(238,243,238,.55)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+    '<path d="' + d.replace(/^M0 \d+ L/, 'M').replace(/ L\d+ \d+ Z$/, '') + '" fill="none" stroke="rgba(238,243,238,.55)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' + (animal ? animalMark(animal, W - 104, y0 - 1) : '') +
     '<text x="10" y="18" class="j-sea-n">' + vs[0] + '</text><text x="' + (W - 10) + '" y="18" class="j-sea-n" text-anchor="end">' + vs[vs.length - 1] + '</text></svg>';
 }
 
@@ -681,6 +700,7 @@ function renderJournal(root) {
       const det = [];
       if (e.type === 'flashforward' && e.ff && e.ff.length) det.push(['Ergste scenario', e.ff[e.ff.length - 1]]);
       if (e.image) det.push(['Beeld', e.image]);
+      (e.moments || []).forEach((m) => det.push(['Ook verwerkt', (m.image || 'nog een moment') + ' (' + (m.start ?? '?') + ' naar ' + (m.end ?? '?') + ')']));
       if (e.nc) det.push(['Negatieve gedachte', e.nc]);
       if (e.pc) det.push(['Helpende gedachte', e.pc + (e.vocStart != null ? ' (' + e.vocStart + ' naar ' + (e.vocEnd ?? '?') + ' van 7)' : '')]);
       if (e.emotions && e.emotions.length) det.push(['Gevoel', e.emotions.join(', ')]);
@@ -689,28 +709,36 @@ function renderJournal(root) {
       if (e.fu1 != null && e.fu1 >= 0) det.push(['Na een dag', 'spanning ' + e.fu1]);
       if (e.fu7 != null && e.fu7 >= 0) det.push(['Na een week', 'spanning ' + e.fu7]);
       if (e.reeval != null && e.reeval >= 0) det.push(['Bij terugblik', 'spanning ' + e.reeval]);
+      if (e.away) det.push(['Ver weg', e.away + ' keer tijdens de sets']);
+      if (isDayKey(e.eventAt)) det.push(['Datum', keyDate(e.eventAt) + (e.eventHow ? ', ' + EVENT_WORD[e.eventHow] : '')]);
+      if (e.step) det.push(['Kleine stap', e.step + (e.stepHow ? ' (' + STEP_WORD[e.stepHow] + ')' : '')]);
+      if (e.positive) det.push(['Positief gemerkt', e.positive]);
       if (e.task && e.task.targets) det.push(['Extra taak', e.task.hits + ' van de ' + e.task.targets + ' hogere tonen opgemerkt']);
       if (e.emdr2) det.push(['Soort sets', 'EMDR 2.0-stijl, 30 seconden']);
       (e.notes || []).forEach((n) => det.push([n.final ? 'Notitie' : 'Na set ' + n.set, n.text]));
       return '<li class="j-item"><div class="j-top"><span>' + esc(when) + '</span><span>' + (e.type === 'flashforward' ? 'Flashforward' : 'Verwerken') + ', ' + esc(statusWord[e.status] || e.status || '') + '</span></div>' +
-        '<h3>' + esc(e.label || 'Voorval') + '</h3>' + seaTile(e.sudHistory && e.sudHistory.length > 1 ? e.sudHistory.concat(e.sudEnd != null && e.sudHistory[e.sudHistory.length - 1] !== e.sudEnd ? [e.sudEnd] : []) : [e.sudStart, e.sudEnd], 10, e.id) + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
+        '<h3>' + esc(e.label || 'Voorval') + '</h3>' + seaTile(sudCourse(e), 10, e.id, e.animal) + dumbbell(e.sudStart, e.sudEnd, 10, 'Spanning') +
         '<details><summary>Details</summary><dl>' + det.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></details>' +
+        (e.sudStart != null ? '<button type="button" class="link-btn j-ov" data-ov-of="' + esc(e.id) + '">Overzicht maken</button>' : '') +
         '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
     }
     return '<li class="j-item rust"><div class="j-top"><span>' + esc(when) + '</span><span>Tot rust komen</span></div><h3>' + esc(e.name || 'Oefening') + '</h3>' +
-      seaTile([e.before, e.after], 10, e.id) + dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
+      seaTile([e.before, e.after], 10, e.id, e.animal) + dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
       '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
   }).join('');
   root.innerHTML =
     '<section class="page journal">' +
     '<header class="page-head wrap"><button type="button" class="back" data-go="home">' + ICON.back + '<span>Terug</span></button><h1>Logboek</h1>' +
-    '<p>Hoe je spanning veranderde, per oefening en per sessie. Alles staat alleen op dit apparaat.</p></header>' +
+    '<p>Hoe je spanning veranderde, per oefening en per sessie. Alles staat alleen op dit apparaat.</p>' +
+    (all.length ? '<div class="fu-row j-tools"><button type="button" class="btn ghost sm" data-go="overview">Overzicht maken</button></div>' : '') + '</header>' +
     '<div class="wrap">' +
     (all.length
       ? '<p class="j-sum">' + (recent.length ? summaryLine(recent, avg) : 'Geen sessies in de afgelopen 30 dagen.') + '</p>' +
+        Watch.patterns(now).map((p) => watchHtml(p, false)).join('') +
         '<ol class="j-list">' + items + '</ol>'
       : '<div class="empty"><p class="empty-t">Nog niets in je logboek.</p><p>Na een oefening of een sessie zie je hier hoe je spanning veranderde: van het begin, naar het eind.</p><button type="button" class="btn primary" data-go="calm">Begin met een rustoefening</button></div>') +
     '</div></section>';
+  $$('.j-ov', root).forEach((b) => b.addEventListener('click', () => App.go('overview', { id: b.dataset.ovOf })));
   $$('.j-del', root).forEach((b) => b.addEventListener('click', async () => {
     const v = await Sheet.open({ title: 'Verwijderen?', text: 'Dit item verdwijnt uit je logboek.', options: [{ label: 'Verwijderen', value: 'yes', kind: 'danger' }, { label: 'Annuleren', value: null }] });
     if (v === 'yes') { Journal.remove(b.dataset.del); renderJournal(root); }
@@ -722,6 +750,7 @@ function renderHelp(root) {
   const src = [
     ['Shapiro, F. (2018). EMDR Therapy: Basic Principles, Protocols, and Procedures, 3e druk.', 'Het standaardprotocol in acht fasen, waaronder de rustige of veilige plek.', null],
     ['De Jongh, A. & Ten Broeke, E. Handboek EMDR.', 'Het Nederlandse standaardwerk voor behandelaars.', 'https://www.bol.com/nl/nl/p/handboek-emdr/9200000090425384/'],
+    ['De Roos, C., Beer, R., De Jongh, A. & Ten Broeke, E. (2021). EMDR-standaardprotocol voor kinderen en jongeren tot 18 jaar.', 'Openbare versie van het Nederlandse protocol. Hieruit komen het nalopen van de hele herinnering, het versterken met dezelfde soort sets als bij het verwerken, het positief afsluiten en de kleine stap in het echt.', 'https://www.tilburguniversity.edu/sites/default/files/download/TSB%20-%20Department%20of%20Medical%20and%20Clinical%20Psychology%20-%20EMDR%20Standaardprotocol%20KJ%202021%20def.pdf'],
     ['Shapiro, F. (2012). Getting Past Your Past.', 'Zelfhulptechnieken uit de voorbereidingsfase van EMDR.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3662281'],
     ['Jarero, I. & Artigas, L. (2021). The EMDR therapy butterfly hug method for self-administered bilateral stimulation.', 'De vlinderknuffel.', 'https://www.emdria.org/resource/the-emdr-therapy-butterfly-hug-method-for-self-administered-bilateral-stimulation-iberoamerican-journal-of-psychotraumatology-and-dissociation/'],
     ['Shapiro, E. (2007). The Four Elements Exercise. Journal of EMDR Practice and Research, 1(2).', 'De vier elementen.', 'https://www.emdria.org/wp-content/uploads/2024/01/4-Elements-Script_Present-Safety-.pdf'],
@@ -732,6 +761,8 @@ function renderHelp(root) {
     ['Van den Hout, M. e.a. (2012, 2013). Tones inferior to eye movements in the EMDR treatment of PTSD.', 'Alleen tonen werkt minder sterk dan oogbewegingen. Daarom de extra taak bij alleen geluid.', 'https://pubmed.ncbi.nlm.nih.gov/23892070/'],
     ['Van Schie, K. e.a. (2016). Blurring emotional memories using eye movements.', 'Hoe zwaarder de taak, hoe sterker het effect.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4933794'],
     ['Matthijssen, S. e.a. (2021). EMDR 2.0 tegenover gewone EMDR.', 'Even veel effect met minder sets, niet in minder tijd. De keuze voor sets in EMDR 2.0-stijl.', 'https://doaj.org/article/0cf2ea4903c44260ab130b92e8d9448b'],
+    ['EMDRIA. Glossary: Dual Attention, Dissociation, Grounding.', 'Met één been in het hier en nu blijven, en aarden als je wegdrijft.', 'https://www.emdria.org/glossary'],
+    ['Fisher, J. Adapting EMDR techniques in the treatment of dysregulated or dissociative clients.', 'Eerst aarden en dan kortere sets als iemand ver weg raakt. Geschreven voor therapeuten.', 'https://janinafisher.com/wp-content/uploads/2023/07/ADAPTING-EMDR-TECHNIQUES-IN-THE-TREATMENT-OF-DYSREGULATED-OR-DISSOCIATIVE-CLIENTS.pdf'],
     ['Prins, A. e.a. (2016). The Primary Care PTSD Screen for DSM-5 (PC-PTSD-5).', 'De vijf screeningsvragen voor het verwerken (eigen vertaling). Bij 3 of meer keer ja raadt Deining een therapeut aan.', 'https://www.ptsd.va.gov/professional/assessment/screens/pc-ptsd.asp'],
     ['Hornsveld, H. e.a. (2011). Eye movements during recall of positive memories.', 'Snelle sets maken ook een fijne herinnering vager. Daarom korte sets bij een krachtbron of rustige plek.', 'https://www.emdria.org/?p=55667'],
     ['Balban, M. e.a. (2023). Brief structured respiration practices enhance mood and reduce physiological arousal.', 'Cyclisch zuchten.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947'],
@@ -748,9 +779,11 @@ function renderHelp(root) {
     '<li>Als er steeds oudere of grotere herinneringen opkomen.</li>' +
     '<li>Als je slecht slaapt, herbelevingen hebt of dingen gaat vermijden.</li>' +
     '<li>Als je je vaak wazig, verdoofd of onwerkelijk voelt.</li></ul>' +
-    '<p>Begin bij je huisarts of de praktijkondersteuner ggz. EMDR-therapeuten vind je in het register van de Vereniging EMDR Nederland, op <a href="https://www.emdr.nl" target="_blank" rel="noopener">emdr.nl</a>.</p></article>' +
-    '<article><h2>Hoe werkt het?</h2><p>Als je een nare herinnering voor je haalt en tegelijk iets doet wat je werkgeheugen bezighoudt, zoals een licht volgen of tonen links en rechts horen, wordt de herinnering minder levendig en minder emotioneel. Dat is in veel onderzoek gevonden. Dat geldt ook voor iets fijns: een snelle set maakt ook een helpende gedachte of een prettig beeld vager. Daarom gaan de rustige oefeningen en het versterken van de helpende gedachte juist met langzame, korte sets.</p>' +
-    '<p>Zelf-EMDR is weinig onderzocht. Daarom is Deining alleen bedoeld voor kleine, afgebakende voorvallen, met screeningsvragen vooraf, en zit er veel ruimte in om te pauzeren en zorgvuldig af te sluiten. Na een afgeronde sessie vraagt Deining de volgende dag en na een week hoe het ermee staat.</p>' +
+    '<p>Begin bij je huisarts of de praktijkondersteuner ggz. EMDR-therapeuten vind je in het register van de Vereniging EMDR Nederland, op <a href="https://www.emdr.nl" target="_blank" rel="noopener">emdr.nl</a>.</p>' +
+    '<p>Je kunt een overzicht van je sessies meenemen als pdf. Jij kiest wat erin staat.</p><p><button type="button" class="btn ghost sm" data-go="overview">Overzicht maken</button></p></article>' +
+    '<article><h2>Hoe werkt het?</h2><p>Als je een nare herinnering voor je haalt en tegelijk iets doet wat je werkgeheugen bezighoudt, zoals een licht volgen of tonen links en rechts horen, wordt de herinnering minder levendig en minder emotioneel. Dat is in veel onderzoek gevonden. Dat geldt ook voor iets fijns: een lange, snelle set maakt ook een prettig beeld vager. Daarom gaan de rustige oefeningen, het toekomstfilmpje en het prettige gevoel aan het eind met langzame, korte sets. De helpende gedachte versterk je op hetzelfde tempo als het verwerken, zoals in het standaardprotocol, maar wel kort.</p>' +
+    '<p>Je verwerkt pas echt als je met één been in het hier en nu blijft. Voel je je ver weg, wazig of verdoofd, kies dat dan na de set. Dan aarden we eerst, en gebeurt het vaker, dan raadt Deining aan om af te sluiten.</p>' +
+    '<p>Zelf-EMDR is weinig onderzocht. Daarom is Deining alleen bedoeld voor kleine, afgebakende voorvallen, met screeningsvragen vooraf, en zit er veel ruimte in om te pauzeren en zorgvuldig af te sluiten. Na een afgeronde sessie vraagt Deining de volgende dag en na een week hoe het ermee staat. Deining kijkt ook over je sessies heen: zakt een voorval na drie keer nog niet, komt steeds dezelfde gedachte terug of verwerk je erg vaak, dan zegt Deining dat. De keuze blijft altijd aan jou.</p>' +
     '<p>Bij elke rustoefening staat hoe goed die is onderzocht. Het sterkste bewijs voor ontspanning is er voor ademhalingsoefeningen en spierontspanning, niet voor het licht en de tonen zelf.</p></article>' +
     '<article class="wide">' + evListHtml([['emdr', 'Een klein voorval verwerken']].concat(CALM.map((e) => [e.id, e.name]))).replace('class="wrap ev-list"', 'class="ev-list"') + '</article>' +
     '<article><h2>Waar is het voor?</h2><p>Verwerken is bedoeld voor kleine, afgebakende voorvallen. Een goed voorval heeft dit:</p><ul>' +
@@ -766,7 +799,7 @@ function renderHelp(root) {
     '<article class="wide"><h2>Waar is Deining op gebaseerd?</h2><ul class="src">' +
     src.map(([t, d, u]) => '<li>' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t)) + '<span>' + esc(d) + '</span></li>').join('') +
     '</ul><p class="hint">De instellingen volgen wat gangbare EMDR-apps bieden: vorm, kleur, grootte, pad, lichtbalk, twee lichten, tonen met stereo, achtergrondgeluid, trillen, tempo, setlengte en presets.</p></article>' +
-    '<article><h2>Over Deining</h2><p>Alles wat je invult blijft in deze browser, op dit apparaat. Deining verstuurt niets.</p>' +
+    '<article><h2>Over Deining</h2><p>Alles wat je invult blijft in deze browser, op dit apparaat. Deining verstuurt niets. Wis je de browsergegevens, dan is het weg. Bij Instellingen, Algemeen kun je een reservekopie bewaren en terugzetten.</p>' +
     (Speech.natural.length ? '<p class="hint">Voorlezen met de natuurlijke stemmen Pim en Nathalie gebeurt op deze Mac zelf. De stemmen zijn gemaakt met vrij te gebruiken opnames (CC0). De spraak komt van sherpa-onnx (Apache-2.0) met espeak-ng (GPL-3.0) voor de uitspraak, in een apart hulpprogramma. De licenties en bronnen staan in de app, in de map Resources/voices/LICENSES.</p>' : '') +
     '<p><button type="button" class="link-btn" data-go="disclaimer">Lees de uitleg en voorwaarden opnieuw</button></p>' + poweredBy('in-help') + '</article>' +
     '</div></section>';

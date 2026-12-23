@@ -63,7 +63,7 @@ function boot(data) {
     });
   }
   if (Settings.g().speech) setTimeout(() => Speech.warm(), 1500);
-  const views = ['home', 'calm', 'settings', 'journal', 'help', 'examples'];
+  const views = ['home', 'calm', 'settings', 'journal', 'help', 'examples', 'overview'];
   if (!Store.get('accepted', null)) App.go('disclaimer', { first: true });
   else App.go(data && views.includes(data.view) ? data.view : 'home');
   try {

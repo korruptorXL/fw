@@ -199,10 +199,10 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 .choice:active{transform:scale(.995)}
 .c-h{font-size:14px;font-weight:400;color:var(--ink3)}
 .f-label{display:block;font-size:15px;font-weight:600;color:var(--ink2);margin-top:4px}
-input[type=text],textarea,select{width:100%;font:17px/1.4 var(--sans);color:var(--ink);background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:13px 16px;min-height:52px}
+input[type=text],input[type=date],textarea,select{width:100%;font:17px/1.4 var(--sans);color:var(--ink);background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:13px 16px;min-height:52px}
 textarea{resize:vertical;min-height:96px}
 input[type=text]::placeholder,textarea::placeholder{color:#7f9e9a}
-input[type=text]:focus,textarea:focus,select:focus{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px rgba(143,224,198,.18)}
+input[type=text]:focus,input[type=date]:focus,textarea:focus,select:focus{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px rgba(143,224,198,.18)}
 .chips,.cogs{display:flex;flex-wrap:wrap;gap:8px}
 .chip,.cog{min-height:44px;padding:9px 16px;border-radius:999px;border:1px solid var(--line2);background:transparent;font-size:16px;text-align:left;transition:background .15s,border-color .15s}
 .chip:hover,.cog:hover{border-color:var(--sea)}
@@ -479,3 +479,43 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .kit{display:flex;flex-direction:column;gap:10px}
 .kit-pv{display:block;width:100%;height:120px;border-radius:14px}
 .kit .f-label{margin:4px 0 0}
+/* 1.7.0: wachter, terugblik op het echte moment, overzicht en reservekopie */
+input[type=date]{max-width:260px;color-scheme:dark}
+.fu.watch{background:rgba(143,224,198,.06);border-color:rgba(143,224,198,.2)}
+.journal .fu.watch{margin:0 0 14px}
+.fu .fu-row{align-items:center}
+.fu .link-btn,.j-ov,.j-del{min-height:42px}
+.j-ov{margin-right:18px}
+.j-tools{display:flex;margin-top:14px}
+.j-animal path{vector-effect:non-scaling-stroke}
+.ov-grid-2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start;padding-bottom:40px}
+.ov-form{display:grid;gap:14px}
+.ov-form .f-label{margin:0 0 -6px}
+.ov-set{margin:0;padding:0;border:0}
+.ov-set legend{font-size:15px;font-weight:600;color:var(--ink2);padding:0;margin-bottom:8px}
+.ov-list{display:grid;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--bg2)}
+.ov-check{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;align-items:start;padding:11px 16px;cursor:pointer;overflow-wrap:anywhere}
+.ov-check+.ov-check{border-top:1px solid var(--line)}
+.ov-check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--sea)}
+.ov-check small{display:block;font-size:14px;color:var(--ink3)}
+.ov-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.ov-cap{font-size:15px;font-weight:600;color:var(--ink2);margin-bottom:8px}
+.ov-paper{background:#fbfaf6;color:#182b33;border-radius:10px;padding:clamp(18px,3vw,34px);font-size:14px;line-height:1.5;box-shadow:0 12px 40px rgba(0,0,0,.28);max-height:78vh;overflow:auto;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.ov-paper h2{font-size:23px;font-weight:700;letter-spacing:-.01em}
+.ov-paper h3{font-size:16px;font-weight:700;margin:20px 0 8px;padding-bottom:5px;border-bottom:1px solid #cdd8d8}
+.ov-paper h4{font-size:14.5px;font-weight:700;margin:16px 0 0}
+.ov-paper p,.ov-paper ul{margin:4px 0 8px}
+.ov-paper ul{padding-left:18px}
+.ov-paper .ov-sub,.ov-paper figcaption{color:#4c636a}
+.ov-paper figcaption{font-size:12.5px}
+.ov-paper figure{margin:8px 0}
+.ov-paper dl{display:grid;grid-template-columns:minmax(96px,34%) minmax(0,1fr);gap:3px 12px;margin:6px 0 0}
+.ov-paper dt{color:#4c636a}
+.ov-paper dd{margin:0}
+.ov-chart{display:block;width:100%;max-width:330px;height:auto}
+.ov-grid{stroke:#cdd8d8;stroke-width:1}
+.ov-line{stroke:#0d6b66;stroke-width:2}
+.ov-dot{fill:#0d6b66;stroke:#fbfaf6;stroke-width:2}
+.ov-ax{fill:#4c636a;stroke:none;font:500 9px var(--sans)}
+.bk{margin-bottom:4px}
+@media (max-width:860px){.ov-grid-2{grid-template-columns:minmax(0,1fr)}.ov-paper{max-height:none}}

@@ -7,7 +7,7 @@ Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderd
 
 Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
 
-Huidige versie: **1.6.0**.
+Huidige versie: **1.7.0**.
 
 ## Wat staat waar
 
@@ -23,15 +23,18 @@ Huidige versie: **1.6.0**.
 | `src/js/30-render.js` | canvas: zee, licht, lichtbalk, twee lichten, paden, levend licht |
 | `src/js/31-zee.js` | beginscherm: zee die op aanraken reageert (kringen, zeevonk, vallend lichtje) en lichtjes van afgeronde sessies |
 | `src/js/33-wereld.js` | 1.6.0: lucht volgens echte zon en maan, je rustige plek als silhouet, de bergplaats, voelen met een gamecontroller |
-| `src/js/32-band.js` | de zee bovenin de sessie, die meebeweegt met de spanning |
+| `src/js/32-band.js` | de zee bovenin de sessie, die meebeweegt met de spanning, met het bootje van de overtocht |
+| `src/js/34-dieren.js` | 1.7.0: dolfijnen en walvis in het slotbeeld, zeehond, vissen en zeilboot op het beginscherm, sterrenbeeld van sessies, het bootje |
 | `src/js/35-bls.js` | een set afspelen, beeld en geluid op één klok |
 | `src/js/38-outro.js` | afsluitmoment: zonsopgang na Afronden, nacht na zorgvuldig afsluiten |
 | `src/js/40-content.js` | teksten, lijsten, vragen, voorbeelden, crisisnummers |
 | `src/js/45-evidence.js` | bewijs-labels per oefening (goed onderzocht, enig onderzoek, weinig onderzoek) met bronnen |
 | `src/js/50-guide.js` | de begeleider: vragen, schalen, keuzes, voorlezen, zachte overgangen |
 | `src/js/60-calm.js` | onderdeel 1: tot rust komen |
-| `src/js/70-protocol.js` | onderdeel 2: EMDR en flashforward (verwerken snel, versterken langzaam) |
+| `src/js/70-protocol.js` | onderdeel 2: EMDR en flashforward (verwerken en helpende gedachte op verwerktempo, toekomstbeeld en prettig gevoel langzaam) |
+| `src/js/75-wachter.js` | 1.7.0: patronen over sessies heen, vandaag al verwerkt, en de vraag hoe het in het echt ging |
 | `src/js/80-screens.js` | beginscherm, instellingen, logboek, hulp, uitleg, sessiescherm |
+| `src/js/82-overzicht.js` | 1.7.0: overzicht als pdf (eigen, kleine pdf-schrijver) en reservekopie |
 | `src/js/90-app.js` | opstarten |
 | `mac/` | Electron-app: `main.js`, `preload.js`, `stem.js` (spraakproces met sherpa-onnx), `package.json`, `package-lock.json` |
 | `mac/build/` | app-icoon: bron `icon.svg`, `icon-1024.png`, `icon-256.png`, `AppIcon.icns`, `make_icns.py` |
@@ -59,18 +62,22 @@ node test/bugs.js          # losse routes met PASS/FAIL
 node test/sea.js           # levende zee
 node test/band.js          # zee bovenin volgt de spanning
 node test/outro.js         # afsluitmoment
-node test/tempo.js         # verwerken snel, versterken langzaam en kort (6 bewegingen, filmpje 8)
+node test/tempo.js         # verwerken snel, helpende gedachte kort op verwerktempo, toekomstfilmpje langzaam
 node test/sparkle.js       # levend licht
 node test/levend.js        # opkomen, rimpeling, spoor, ondergaan; decor verwerken en versterken
 node test/meelezen.js      # begeleiderslichtje en meelezen met de stem
 node test/v13.js           # logboek met zeegezichtjes, lichtvlek, klanken, rustset met echt geluid
 node test/v15.js           # flashforward: versterken en toekomstfilmpje kort; aanraakbare zee en lichtjes op het beginscherm
+node test/v16.js           # lucht, rustige plek, bergplaats, gamecontroller, lucht bij het verwerken
+node test/v17.js           # overzicht, reservekopie, wachter, wegdrijven, hele voorval, dieren, sterren, bootje (losse delen: ONLY=1,2)
 node test/v14.js           # extra taak, EMDR 2.0-sets, terugblik na dag en week, PC-PTSD-5, zuchten, spierontspanning, korte sets, labels
 node test/breath-audio.js  # ademtonen en stem
 node test/brand.js         # logo's
 xvfb-run -a node test/electron.js   # Electron-app (na npm ci in mac/)
 xvfb-run -a node test/voices.js     # natuurlijke stemmen (na het ophalen van de stemmen, zie onder)
 ```
+
+Is Electron geïnstalleerd zonder binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`), haal dan `electron-v44.11.6-linux-x64.zip` van de releases van Electron op GitHub, pak hem uit en zet `ELECTRON_OVERRIDE_DIST_PATH=<map>` voor de twee Electron-tests.
 
 - `test/voices-packaged.js <pad-naar-app-binary>` test een verpakte Linux-build met dezelfde opbouw als de Mac-app (stemmen uit `app.asar` en `Resources/voices`).
 - `test/icon.js` rendert `mac/build/icon.svg` naar `icon-1024.png`; daarna maakt `python3 mac/build/make_icns.py` (Pillow) `AppIcon.icns` en `icon-256.png`.
@@ -126,7 +133,7 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.6.0)
+## Mac-app bouwen (zoals versie 1.7.0)
 
 De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
 
@@ -140,15 +147,15 @@ cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm6
 python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
 cd mac
 npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.6.0 --build-version=16 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.7.0 --build-version=17 \
   --app-category-type=public.app-category.healthcare-fitness \
   --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
   --extra-resource=$PWD/voices --overwrite --out=$PWD/out
 cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.6.0.zip Deining.app "Lees mij.txt"
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.7.0.zip Deining.app "Lees mij.txt"
 ```
 
-Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.6.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.7.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
 
 Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
 
@@ -156,6 +163,7 @@ De app is **niet ondertekend**: er is geen entitlements-bestand en geen Develope
 
 ## Versies
 
+- **1.7.0**: veiliger, completer en meer leven. *Verwerken*: na een set kun je kiezen dat je je ver weg, wazig of verdoofd voelt; dan eerst aarden en een kortere, lichtere set, de tweede keer het advies om af te sluiten, de derde keer sluit de app af. Na een 0 loop je het hele voorval langs en verwerk je ook andere nare momenten (hooguit drie per sessie). Bij een start op 2 maak je eerst het beeld scherper. De helpende gedachte versterk je op verwerktempo, maar kort (ongeveer 6 seconden); toekomstfilmpje en prettig gevoel blijven langzaam. Elke sessie sluit af met wat je het meest positieve over jezelf merkte. *Over sessies heen*: een kleine stap in het echt (of de datum bij een flashforward) waar de app later naar vraagt; een wachter die benoemt als een voorval na drie sessies niet zakt, als dezelfde gedachte bij drie voorvallen terugkomt of als je vaak verwerkt, zonder te blokkeren. *Meenemen en bewaren*: een overzicht als pdf voor huisarts of therapeut (je kiest zelf wat erin staat) en een reservekopie die je kunt samenvoegen of terugzetten. *Leven*: soms dolfijnen (na een rustoefening) of een walvis (na verwerken) in het slotbeeld, 's nachts alleen de adem van een walvis; een zeehond, vissen en een zeilboot op het beginscherm; je sessies als sterrenbeeld aan de nachthemel; een bootje dat bovenin meevaart met de stappen van de sessie. Of er een dier langskomt hangt nooit af van je spanningscijfer, want dan zou dat cijfer niet meer eerlijk zijn. In de artifact gaat bewaren via de `downloads`-mogelijkheid van claude.ai. Code: `src/js/34-dieren.js`, `75-wachter.js`, `82-overzicht.js`. Test: `test/v17.js`.
 - **1.6.0**: een wereld die meeleeft. De lucht op het beginscherm volgt de echte zon en maan waar je bent (benaderd uit de tijdzone, zonder locatie): vloeiend door schemering, gouden uur en blauw uur, in de winter met een lage zon, 's nachts met de maan in de echte fase. Je rustige plek kun je samenstellen (eilandje met boom, vuurtoren, strandhuisje, bootje, duin, in ochtend-, middag- of avondlicht); hij staat klein aan de horizon en tijdens de sets van de rustige plek vaar je ernaartoe. De bergplaats is een ritueel: kies een fles, kistje of kluis, geef het eventueel een woord en zie het in zee zakken; op het beginscherm kun je het later bovenhalen om te verwerken of weggooien. Voelen met een gamecontroller (Instellingen, Algemeen): de zware motor links en de lichte rechts trillen om en om op de maat. Bij verwerken kleurt de lucht van de set mee met je laatste spanningscijfer (grijzer bij een hoog cijfer, warmer bij een laag), zonder extra beweging. Code: `src/js/33-wereld.js`. Test: `test/v16.js`.
 - **1.5.0**: positieve sets echt kort. Versterken van de helpende gedachte (ook bij flashforward), *laten landen* en het prettige gevoel na de lichaamsscan: 6 langzame bewegingen (3 keer heen en weer, ongeveer 6 seconden) zonder aftellen; het toekomstfilmpje 8. Van Start tot het scherm weer dicht is dat 8 tot 10 seconden, waar het eerst ruim 25 was (20 bewegingen plus aftellen). Krachtbron en rustige plek ook 3 keer heen en weer. Verwerken blijft snel en lang (ook EMDR 2.0: 30 s). Levender beginscherm: raak het water aan en er gaat een kring door de zee ('s nachts met zeevonk); tik in de lucht en er valt een lichtje in zee; met de muis laat je een spoor na. Afgeronde sessies van de laatste 30 dagen drijven als lichtjes op het water (lantaarn voor een verwerkt voorval, klein lichtje voor een rustoefening); tik erop en je ziet wat het was. Na Afronden zet je in het slotbeeld een lichtje op het water, dat thuis vanaf de horizon naar zijn plek drijft.
 - **1.4.0**: meer uit het onderzoek. *Verwerken*: in de stand zonder beeld klinkt af en toe een toon hoger, en dan tik je op het scherm of de spatiebalk (extra taak voor het werkgeheugen; ook te kiezen als het vastzit). Als keuze sets in EMDR 2.0-stijl: 30 seconden, met vlak ervoor het naarste moment scherp voor je halen. Vóór het verwerken de vijf vragen van de PC-PTSD-5 (bij 3 of meer keer ja: naar een therapeut; bij een lagere score pas na 30 dagen opnieuw). Na een afgeronde sessie vraagt het beginscherm de volgende dag en na een week hoe storend het voorval nog is, en stelt een vervolgsessie voor als het weer is opgelopen. *Tot rust komen*: twee nieuwe oefeningen, cyclisch zuchten (5 minuten) en spierontspanning eerst links dan rechts (ongeveer 6 minuten), waarbij licht en toon de kant en het ritme aangeven. Rustige plek, krachtbron, vuur (vier elementen), wat goed ging (werkdag) en het prettige gevoel na de lichaamsscan gaan met korte sets (6 keer heen en weer), met de vraag of het beeld even helder bleef; vervaagt het, dan verder zonder stimulatie. Bij elke oefening een label met hoe goed die is onderzocht, en de bronnen.

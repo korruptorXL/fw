@@ -42,12 +42,13 @@ async function measure(p) {
   const dur = (b.t - a.t) / 1000 / Math.max(1e-6, b.s - a.s);
   return { dur: Math.round(dur * 10) / 10, meta: b.meta };
 }
-/* slow: false (verwerken, ca. 4 s in deze test), true (versterken, ca. 6 s) of 'film' (toekomstfilmpje, ca. 8 s) */
+/* slow: false (verwerken, ca. 4 s in deze test), 'pc' (helpende gedachte: kort, op verwerktempo, ca. 6 s; vanaf 1.7.0)
+   of 'film' (toekomstfilmpje, langzaam, ca. 8 s) */
 function expectSet(label, m, slow) {
   const want = slow === 'film' ? 8 : slow ? 6 : 4;
   const okDur = Math.abs(m.dur - want) < 1.1;
-  const okTag = !!slow === /langzaam/.test(m.meta);
-  check(okDur && okTag, label + ': ' + m.dur + ' s, "' + m.meta + '" (verwacht ' + (slow ? 'kort en langzaam' : 'snel') + ', ca. ' + want + ' s)');
+  const okTag = (slow === 'film') === /langzaam/.test(m.meta) && (slow === 'pc') === /, kort$/.test(m.meta);
+  check(okDur && okTag, label + ': ' + m.dur + ' s, "' + m.meta + '" (verwacht ' + (slow === 'film' ? 'kort en langzaam' : slow ? 'kort, op verwerktempo' : 'snel') + ', ca. ' + want + ' s)');
 }
 /* Een set helemaal laten lopen en de tijd meten van het openen tot het sluiten van het setscherm. */
 async function measureFull(p) {
@@ -101,12 +102,13 @@ async function measureFull(p) {
   await W(p, 'neutraal'); await B(p, 'Verder');
 
   /* Versterken van de helpende gedachte */
+  await W(p, 'hele voorval langs'); await C(p, 'Nee, het voelt overal rustig');
   await W(p, 'De sets zijn nu kort');
   await C(p, 'Die past');
   await W(p, 'Hoe waar voelt dat nu'); await tick(p, 6); await B(p, 'Verder');
-  expectSet('versterken, set 1', await measure(p), true);
+  expectSet('versterken, set 1', await measure(p), 'pc');
   await W(p, 'Hoe waar voelen de woorden'); await tick(p, 6); await B(p, 'Verder');
-  expectSet('versterken, set 2', await measure(p), true);
+  expectSet('versterken, set 2', await measure(p), 'pc');
   await W(p, 'Hoe waar voelen de woorden'); await tick(p, 6); await B(p, 'Verder');
   await W(p, 'Wat maakt het een 6'); await C(p, 'Er zit nog iets dwars');
   await W(p, 'Wat zit er dwars'); await p.fill('#g-text', 'een stemmetje dat zegt: ja maar'); await B(p, 'Start');
@@ -114,7 +116,7 @@ async function measureFull(p) {
   await W(p, 'Hoe waar voelen de woorden'); await tick(p, 7); await B(p, 'Verder');
   await W(p, 'Een 7'); await B(p, 'Start');
   const full = await measureFull(p);
-  check(full.total < 9 && full.total > 5 && /langzaam/.test(full.meta), 'laten landen, hele set van Start tot dicht: ' + full.total.toFixed(1) + ' s (verwacht 6 tot 9 s, zonder aftellen)');
+  check(full.total < 9 && full.total > 5 && /kort/.test(full.meta) && !/langzaam/.test(full.meta), 'laten landen, hele set van Start tot dicht: ' + full.total.toFixed(1) + ' s (verwacht 6 tot 9 s, zonder aftellen)');
 
   /* Lichaam en toekomstbeeld */
   await C(p, 'Nee, het voelt rustig');
@@ -126,7 +128,9 @@ async function measureFull(p) {
   expectSet('spanning in het toekomstbeeld (verwerken)', await measure(p), false);
   expectSet('toekomstbeeld opnieuw afspelen', await measure(p), 'film');
   await C(p, 'Rustig, het ging goed');
+  await W(p, 'kleine stap'); await B(p, 'Overslaan');
   await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
+  await W(p, 'meest positieve'); await B(p, 'Overslaan');
   await W(p, 'nu een 0'); await B(p, 'Verder');
   await W(p, 'opschrijven'); await B(p, 'Overslaan');
   await p.waitForSelector('.home', { timeout: 20000 });

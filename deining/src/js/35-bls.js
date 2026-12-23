@@ -90,9 +90,9 @@ const BLS = (() => {
       if (guide) renderer.fixedX = guide.at(0).x;
       const ritual = livingOn() && duration != null;
       /* Golven op de maat: bij rust en versterken, niet bij verwerken (daar zo min mogelijk afleiding). */
-      const waves = !!Settings.g().waves && mood !== 'process' && p.soundOn;
+      const waves = !!Settings.g().waves && mood !== 'process' && p.soundOn && p.bpm <= 90;
       /* 1.5.0: korte sets (versterken, krachtbron) krijgen ook een kort ritueel, zodat ze echt kort blijven. */
-      const short = totalHalves != null && totalHalves <= 8;
+      const short = totalHalves != null && (totalHalves <= 8 || (mood === 'install' && duration <= 8.5));
       const INTRO = ritual ? (mood === 'process' ? 0.7 : short ? 0.8 : 1.2) : 0;
       const SINK = ritual ? (mood === 'process' ? 0.9 : short ? 1.0 : 1.4) : 0;
       if (duration != null) renderer.lastHit = guide ? -1 : duration - 0.05;

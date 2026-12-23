@@ -73,10 +73,12 @@ async function runCalm(id) {
     if (!(e instanceof Signal)) console.error(e);
   }
   if (finished) {
-    Journal.add({ id: uid(), kind: 'rust', ex: ex.id, name: ex.name, before: ctx.before, after: ctx.after, note: ctx.note || '', startedAt: ctx.startedAt, endedAt: Date.now() });
+    /* Bij Overprikkeld geen slotbeeld, dus ook geen dier. */
+    const animal = ex.id === 'prikkels' ? null : OutroAnimal.pick('rust', false);
+    Journal.add({ id: uid(), kind: 'rust', animal: animal || undefined, ex: ex.id, name: ex.name, before: ctx.before, after: ctx.after, note: ctx.note || '', startedAt: ctx.startedAt, endedAt: Date.now() });
     /* Een rustig slotbeeld, behalve bij Overprikkeld: daar juist zo min mogelijk prikkels. */
     if (ex.id !== 'prikkels') {
-      try { await Outro.play({ mode: 'sunrise', line: outroLine('calm', ctx.before, ctx.after), storm: seaStorm() }); } catch (e) { console.error(e); }
+      try { await Outro.play({ mode: 'sunrise', line: outroLine('calm', ctx.before, ctx.after), storm: seaStorm(), animal }); } catch (e) { console.error(e); }
     }
   }
   Session.end();

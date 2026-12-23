@@ -164,6 +164,8 @@ const fast = {
   await btn(m, 'Verder').click();
   await waitText(m, 'neutraal');
   await btn(m, 'Verder').click();
+  await waitText(m, 'hele voorval langs');
+  await choice(m, 'Nee, het voelt overal rustig').click();
   await choice(m, 'Die past').click();
   await waitText(m, 'Hoe waar voelt dat nu');
   await tick(m, 6);
@@ -177,9 +179,16 @@ const fast = {
   await waitSetDone(m);
   await choice(m, 'Nee, het voelt rustig').click();
   await choice(m, 'Nee, afronden').click();
+  await waitText(m, 'kleine stap');
+  await m.fill('#g-text', 'die collega gewoon gedag zeggen');
+  await btn(m, 'Verder').click();
   await waitText(m, 'Knap gedaan');
   await tick(m, 1);
   await btn(m, 'Verder').click();
+  await waitText(m, 'meest positieve');
+  await m.fill('#g-text', 'dat ik rustig kan blijven');
+  await btn(m, 'Start').click();
+  await waitSetDone(m);
   await waitText(m, 'Bij de start was het een 6, nu een 1');
   await m.screenshot({ path: OUT + '/m-14-close.png', fullPage: true });
   await btn(m, 'Verder').click();
@@ -197,6 +206,8 @@ const fast = {
 
   // Terugblik bij een nieuwe sessie, daarna zorgvuldig afsluiten
   await m.locator('.module.emdr').click();
+  await waitText(m, 'Je hebt vandaag al verwerkt'); // 1.7.0: de wachter
+  await choice(m, 'Toch nu verwerken').click();
   await waitText(m, 'Terugblik');
   await m.screenshot({ path: OUT + '/m-17-reeval.png' });
   await tick(m, 3);
@@ -228,6 +239,9 @@ const fast = {
   await choice(m, 'Het zit erin').click();
   await btn(m, 'Start').click();
   await waitSetDone(m);
+  await waitText(m, 'meest positieve');
+  await btn(m, 'Overslaan').click();
+  await waitText(m, 'Hoeveel spanning voel je nu');
   await btn(m, 'Verder').click();
   await waitText(m, 'register op emdr.nl');
   await m.screenshot({ path: OUT + '/m-18-referral.png', fullPage: true });
