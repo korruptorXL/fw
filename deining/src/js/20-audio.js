@@ -317,6 +317,21 @@ const Sound = (() => {
       track(o); track(o2);
     });
   }
+  /* 1.7.0: een zachte plons, en de adem van een walvis (slotbeeld). */
+  function burst(pan, dur, vol, f0, f1, q, att) {
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime + 0.01, s = ctx.createBufferSource(), bp = biquad('bandpass', f0), g = ctx.createGain(), pn = panNode(clamp(pan * 0.7, -1, 1));
+    s.buffer = noise; bp.Q.value = q;
+    bp.frequency.setValueAtTime(f0, t);
+    bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0003, vol), t + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(bp); bp.connect(g); g.connect(pn); pn.connect(master);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05); track(s);
+  }
+  function splash(pan, k, volume) { const v = ((volume ?? 55) / 100) * 0.16 * k; burst(pan, 0.75, v, 1500, 420, 0.6, 0.02); burst(pan, 0.4, v * 0.5, 3200, 1400, 0.8, 0.012); }
+  function blow(pan, k, volume) { const v = ((volume ?? 55) / 100) * 0.2 * k; burst(pan, 1.5, v, 900, 260, 0.5, 0.09); burst(pan, 0.9, v * 0.35, 2600, 900, 0.6, 0.06); }
   function setAmbientLevel(frac) {
     if (!ambient || !ctx) return;
     ambient.g.gain.setTargetAtTime(Math.max(0.0001, ambient.level * frac), ctx.currentTime, 0.2);
@@ -382,5 +397,5 @@ const Sound = (() => {
     return true;
   }
 
-  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, glide, count, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
+  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, splash, blow, glide, count, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
 })();

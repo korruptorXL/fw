@@ -53,6 +53,7 @@ class SeaBand {
     this.cloudOff = 0; this.t = 2; this.prev = 0; this.lastDraw = 0;
     this.raf = 0; this.dead = false;
     this.live = livingOn();
+    this.voyage = null;
     this.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (this.resize()) this.paint(); }) : null;
     if (this.ro) this.ro.observe(canvas);
     this.resize();
@@ -63,7 +64,13 @@ class SeaBand {
     Object.assign(this.target, o);
     if (!this.live) { Object.assign(this.cur, this.target); this.paint(); }
   }
-  state() { return Object.assign({}, this.cur); }
+  state() { return Object.assign({}, this.cur, this.voyage ? { boat: this.voyage.x, leg: this.voyage.i } : null); }
+  /* 1.7.0: het bootje van de overtocht. i = de stap van de sessie (0 tot en met 6). */
+  sail(i, place) {
+    if (!this.voyage) this.voyage = new Voyage(this.live, place);
+    this.voyage.go(i);
+    if (!this.live) this.paint();
+  }
   resize() {
     const r = this.c.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -141,6 +148,7 @@ class SeaBand {
     const s = c.storm;
     this.rows.forEach((row) => { row.off += dt * (2 + 10 * row.d) * (0.5 + 2 * s); });
     this.cloudOff += dt * (2 + 14 * s);
+    if (this.voyage) this.voyage.step(dt);
   }
   paint() {
     const g = this.g, W = this.W, H = this.H, dpr = this.dpr;
@@ -165,8 +173,10 @@ class SeaBand {
     }
     this.paintClouds(s, night);
     this.paintGlitter(warm * (1 - clamp((s - 0.12) / 0.38, 0, 1)), night);
+    if (this.voyage) this.voyage.paintGoal(g, W, y0, H, this.t, night);
     this.paintWaves(s, night);
     g.globalAlpha = 1;
+    if (this.voyage) this.voyage.paintBoat(g, W, y0, H, this.t, night);
   }
   paintClouds(s, night) {
     const a = clamp((s - 0.38) / 0.42, 0, 1), aLow = clamp((s - 0.55) / 0.35, 0, 1);

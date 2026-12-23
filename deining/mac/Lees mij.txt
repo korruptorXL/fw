@@ -1,4 +1,4 @@
-Deining voor Mac, versie 1.6.0 (Apple Silicon, macOS 13 of nieuwer)
+Deining voor Mac, versie 1.7.0 (Apple Silicon, macOS 13 of nieuwer)
 
 INSTALLEREN
 1. Pak het zip-bestand uit (dubbelklik).
@@ -42,6 +42,16 @@ DE ZEE BOVENIN
 - Na het afronden komt de zon even op boven rustig water. Na zorgvuldig
   afsluiten is het nacht en komt de maan op. Tik of klik om meteen verder
   te gaan.
+
+- Het bootje bovenin vaart mee met de stappen van je sessie. Soms zie je bij
+  het afronden dolfijnen of een walvis. Dat hangt nooit af van je cijfer.
+
+OVERZICHT EN RESERVEKOPIE
+- In het logboek maak je een overzicht als pdf, voor je huisarts of therapeut.
+  Je kiest zelf wat erin staat.
+- Bij Instellingen > Algemeen > Bewaarde gegevens kun je een reservekopie
+  bewaren en terugzetten. Zo neem je je gegevens ook mee van de webversie
+  naar de Mac. Het bestand is niet versleuteld, dus bewaar het goed.
 
 GOED OM TE WETEN
 - Alles wat je invult blijft op deze Mac. Er wordt niets verstuurd.

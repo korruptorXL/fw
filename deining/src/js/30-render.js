@@ -301,6 +301,7 @@ class BlsRenderer {
     this.mood = 'calm'; this.emerge = 1; this.hush = 0; this.hold = null; this.lastHit = Infinity; this.extraRipples = []; this.fixedX = null;
     /* 1.6.0: place = je rustige plek aan de horizon; placeGrow = in zoveel seconden vaar je ernaartoe;
        sud = laatste spanningscijfer (kleurt de lucht bij verwerken); placeX = waar de plek staat (deel van de breedte). */
+    this.residents = !!opts.residents;
     this.place = opts.place || null; this.placeGrow = 0; this.placeX = opts.placeX || 0.88; this.sud = null; this.skyStamp = 0;
   }
   configure(p) { this.p = Object.assign({}, p); this.dirty = true; }
@@ -721,7 +722,7 @@ class BlsRenderer {
     g.drawImage(this.bgCanvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.time = t;
-    if (p.bg === 'sea') { this.drawSkyExtras(t); this.drawLiving(t, breath); this.drawPlace(t); this.drawBirds(t); this.drawMotes(t); this.drawLanterns(t); this.drawTouches(t); }
+    if (p.bg === 'sea') { this.drawSkyExtras(t); this.drawStars(t); this.drawLiving(t, breath); this.drawPlace(t); this.drawBirds(t); this.drawMotes(t); this.drawResidents(t); this.drawLanterns(t); this.drawTouches(t); }
     if (this.cloudsOn && breath != null && p.mode !== 'none') this.drawClouds(t, breath);
     if (this.hush > 0.002) {
       g.globalAlpha = 1;
@@ -839,7 +840,7 @@ class BlsRenderer {
 
 /* Doorlopende voorvertoning (instellingen, beginscherm). Zonder geluid. */
 function startPreview(canvas, profile, opts = {}) {
-  const r = new BlsRenderer(canvas, { horizon: opts.horizon ?? 0.5, living: !!opts.living, birds: !!opts.birds, palette: opts.palette, sparkle: opts.sparkle ?? !!opts.living, place: opts.place, placeX: opts.placeX });
+  const r = new BlsRenderer(canvas, { horizon: opts.horizon ?? 0.5, living: !!opts.living, birds: !!opts.birds, palette: opts.palette, sparkle: opts.sparkle ?? !!opts.living, place: opts.place, placeX: opts.placeX, residents: opts.residents });
   let stopped = false, raf = 0;
   const t0 = performance.now();
   r.configure(profile);

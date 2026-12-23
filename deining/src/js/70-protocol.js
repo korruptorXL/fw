@@ -23,7 +23,10 @@ function summarize(s) {
     startedAt: s.startedAt, endedAt: s.endedAt, ff: s.ffChain, referral: !!s.referral, ecological: !!s.ecological,
     future: s.future || null, tensionEnd: s.tensionEnd ?? null,
     sudHistory: (s.sudHistory || []).map((x) => x.v).filter((v) => v != null).slice(-40),
-    task: s.taskStats && s.taskStats.targets ? s.taskStats : null, emdr2: !!s.emdr2
+    task: s.taskStats && s.taskStats.targets ? s.taskStats : null, emdr2: !!s.emdr2,
+    /* 1.7.0: root = de eerste sessie over dit voorval; zo horen vervolgsessies bij elkaar (wachter, sterrenbeeld). */
+    root: s.root || s.id, away: s.away || 0, moments: (s.moments || []).slice(0, 6), positive: s.positive || '',
+    step: s.step || '', eventAt: s.eventAt || null
   };
 }
 function finishSession(s, status) {
@@ -43,8 +46,8 @@ function calmProfile(s) {
   if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
   return p;
 }
-/* Versterken (de helpende gedachte, het toekomstbeeld, het fijne gevoel): ongeveer half zo snel als verwerken,
-   en vooral kort. Snelle of lange sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte of
+/* Versterken (het toekomstbeeld, het fijne gevoel; tot 1.7.0 ook de helpende gedachte): ongeveer half zo snel als
+   verwerken, en vooral kort. Snelle of lange sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte of
    een fijn beeld vager (Hornsveld e.a., 2011). Korn en Leeds (2002) gebruiken bij versterken korte, langzame sets.
    1.5.0: zes langzame bewegingen (drie keer heen en weer, zo'n 6 seconden), zonder aftellen; het toekomstfilmpje
    krijgt er acht, zodat het filmpje van begin tot eind past. Daarvoor waren het er 20, plus aftellen: ruim 25 s. */
@@ -59,6 +62,28 @@ function installProfile(s, passes) {
   p.countdown = 0;
   return p;
 }
+/* 1.7.0: de helpende gedachte zelf. Het standaardprotocol gebruikt bij de installatie dezelfde soort sets als bij het
+   verwerken (De Roos, Beer, De Jongh & Ten Broeke, 2021), dus op je eigen verwerktempo. De duur blijft kort: zo'n
+   6 seconden, bij 120 per minuut 12 bewegingen. Toekomstfilmpje en prettig gevoel blijven langzaam. */
+const PC_SECONDS = 6;
+function pcProfile(s) {
+  const p = Object.assign({}, Settings.p('process'));
+  if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
+  p.cycles = clamp(Math.round((PC_SECONDS * p.bpm) / 120), 2, 12);
+  p.countdown = 0;
+  return p;
+}
+const pcSet = (s) => ({ profile: pcProfile(s), tag: 'kort', countdown: 0 });
+/* 1.7.0: na wegdrijven een korte, lichtere set: 6 keer heen en weer op drie kwart van het tempo, zonder extra taak
+   en zonder de spanning op te zoeken. */
+function lightProfile(s) {
+  const p = Object.assign({}, Settings.p('process'));
+  if (s && s.audioOnly) { p.mode = 'none'; p.soundOn = true; }
+  p.bpm = clamp(Math.round(p.bpm * 0.75), 48, 100);
+  p.cycles = 6; p.countdown = 0;
+  return p;
+}
+const lightSet = (s) => ({ profile: lightProfile(s), tag: 'kort, lichter', countdown: 0, mood: 'process' });
 const slowSet = (s, passes) => ({ profile: installProfile(s, passes), tag: 'kort, langzaam', countdown: 0 });
 
 /* 1.4.0: extra taak (Van den Hout e.a., 2012 en 2013; Van Schie e.a., 2016). Alleen tonen belast het werkgeheugen
@@ -109,7 +134,7 @@ async function runProtocol(opts = {}) {
     redirect = await flow(s, opts);
   } catch (e) {
     if (e instanceof Signal) {
-      if (e.kind === 'close-careful') await careful(s);
+      if (e.kind === 'close-careful') redirect = await careful(s);
       else if (e.kind === 'exit') { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); }
     } else {
       console.error(e);
@@ -118,15 +143,18 @@ async function runProtocol(opts = {}) {
   }
   /* Na afronden: even een rustig slotbeeld (zonsopgang, of nacht na zorgvuldig afsluiten). */
   if (s.outro) {
-    try { await Outro.play({ mode: s.outro, line: outroLine(s.outro === 'night' ? 'night' : 'emdr'), storm: seaStorm(), lantern: s.status === 'afgerond' }); } catch (e) { console.error(e); }
+    const animal = OutroAnimal.pick('emdr', s.outro === 'night');
+    if (animal) Journal.update(s.id, { animal });
+    try { await Outro.play({ mode: s.outro, line: outroLine(s.outro === 'night' ? 'night' : 'emdr'), storm: seaStorm(), lantern: s.status === 'afgerond', animal }); } catch (e) { console.error(e); }
   }
   Session.end();
-  App.go(redirect === 'calm' ? 'calm' : 'home');
+  if (redirect === 'overview') App.go('overview', { id: s.status && s.status !== 'bezig' ? s.id : null });
+  else App.go(redirect === 'calm' ? 'calm' : 'home');
   Outro.leave();
 }
 
 async function careful(s) {
-  try { await closeIncomplete(s, {}); } catch (e) {
+  try { await closeIncomplete(s, {}); return s.offer || null; } catch (e) {
     if (e instanceof Signal) { if (s.sudStart != null) finishSession(s, 'gestopt'); else clearDraft(); } else console.error(e);
   }
 }
@@ -142,10 +170,15 @@ async function flow(s, opts = {}) {
   }
   const draft = Store.get('draft', null);
   if (draft && draft.status === 'bezig' && draft.id !== s.id) { await closeDraft(draft); s.justClosed = true; }
-  const cont = await reevaluate(s, opts.followUp);
+  /* Net een afgebroken sessie afgerond: dan is de vraag naar vaak verwerken niet op zijn plek. */
+  const often = s.justClosed ? 'ok' : await tooOftenCheck();
+  if (often !== 'ok') return often === 'calm' ? 'calm' : null;
+  /* 1.7.0: na een flashforward die toch misging: dat moment als herinnering, met de gegevens al ingevuld. */
+  const cont = opts.prefill ? null : await reevaluate(s, opts.followUp);
   if (cont === 'stop') return null;
+  if (opts.prefill) Object.assign(s, opts.prefill);
   const sc = await screening(s);
-  if (sc !== 'ok') return sc === 'calm' ? 'calm' : null;
+  if (sc !== 'ok') return sc === 'calm' || sc === 'overview' ? sc : null;
   const tn = await tension(s);
   if (tn !== 'ok') return tn === 'calm' ? 'calm' : null;
   await preparation(s);
@@ -155,8 +188,9 @@ async function flow(s, opts = {}) {
   saveDraft(s);
   let loops = 0;
   for (;;) {
-    const d = await desensitize(s, loops > 0);
-    if (d === 'close' || d === 'close-referral') { await closeIncomplete(s, { referral: d === 'close-referral' }); return null; }
+    let d = await desensitize(s, loops > 0);
+    if (d === 'done') d = await wholeFilm(s);
+    if (d === 'close' || d === 'close-referral') { await closeIncomplete(s, { referral: d === 'close-referral' }); return s.offer || null; }
     if (s.type === 'flashforward' && !s.pc) { const w = await ffWantPC(s); if (!w) break; }
     const i = await install(s);
     if (i === 'back' && loops < 3) { loops++; continue; }
@@ -164,8 +198,9 @@ async function flow(s, opts = {}) {
   }
   await bodyScan(s);
   await futureTemplate(s);
+  await realLife(s);
   await closeComplete(s);
-  return null;
+  return s.offer || null;
 }
 
 /* Fase 8 van de vorige keer: hoe staat het ervoor? */
@@ -326,10 +361,10 @@ async function pcScreen() {
     title: 'Hier hoort begeleiding bij',
     text: ['Je antwoorden passen bij klachten die na een ingrijpende gebeurtenis kunnen blijven hangen, zoals bij PTSS. Dat is geen diagnose, maar wel een reden om dit niet zelf te doen.',
       'Een EMDR-therapeut kan je hier goed bij helpen. Je huisarts of praktijkondersteuner ggz kan je verwijzen. Een therapeut vind je ook in het register op emdr.nl.',
-      'De rustige oefeningen kun je wel gewoon doen.'],
-    actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+      'De rustige oefeningen kun je wel gewoon doen. Je kunt ook een overzicht maken om mee te nemen naar je huisarts.'],
+    actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Overzicht maken', value: 'overview', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
   });
-  return r2.action === 'calm' ? 'calm' : 'stop';
+  return r2.action === 'calm' || r2.action === 'overview' ? r2.action : 'stop';
 }
 
 async function tension(s) {
@@ -442,6 +477,8 @@ async function assess(s, exampleId) {
       s.example = ex.id;
       s.label = ex.label;
       ex = null;
+    } else if (s.prefilled) {
+      s.prefilled = false;
     } else {
       const before = s.type;
       await chooseType(s);
@@ -487,6 +524,23 @@ async function sudStep(s, imageIdx) {
     });
     if (c.value === 'stop') return 'stop';
     if (c.value === 'other') return imageIdx != null ? { goto: imageIdx } : 'back';
+  }
+  /* 1.7.0: een 2 is laag om mee te werken. Eerst het beeld scherper maken of een naarder moment kiezen; één keer vragen. */
+  if (v === 2 && !s.sharpened) {
+    s.sharpened = true;
+    const c = await ask({
+      text: ['Een 2 is vrij laag. Met weinig spanning valt er weinig te verwerken.', 'Soms wordt het duidelijker als je het beeld scherper maakt. Of misschien is er een ander moment waarbij je meer voelt.'],
+      input: { type: 'choices', options: [{ value: 'sharp', label: 'Het beeld scherper maken' }, { value: 'other', label: 'Een ander moment kiezen' }, { value: 'go', label: 'Doorgaan met een 2' }] }
+    });
+    if (c.value === 'other') return imageIdx != null ? { goto: imageIdx } : 'back';
+    if (c.value === 'sharp') {
+      await ask({
+        text: [s.image ? 'Haal het beeld zo scherp mogelijk voor je: {image}.' : 'Haal het naarste moment zo scherp mogelijk voor je.', 'Kijk goed rond. Wat zie je precies? Wat hoor je? Wat voel je in je lijf?'],
+        vars: { image: s.image }, input: { type: 'timer', seconds: 15 }, actions: [A.next('Ik heb het')]
+      });
+      s.sudStart = v;
+      return sudStep(s, imageIdx);
+    }
   }
   if (v >= 8) {
     const opts = v === 8
@@ -654,7 +708,7 @@ async function assessFlash(s) {
 async function reassess(s, prev) {
   Object.assign(s, {
     type: prev.type || 'herinnering', label: prev.label, image: prev.image || '', nc: prev.nc || '', pc: prev.pc || '',
-    emotions: prev.emotions || [], body: prev.body || [], continuedFrom: prev.id, ffChain: prev.ff || []
+    emotions: prev.emotions || [], body: prev.body || [], continuedFrom: prev.id, root: prev.root || prev.id, ffChain: prev.ff || []
   });
   const r = await ask({
     text: ['We gaan verder met {label}.', s.image ? 'Je beeld was: {image}.' : '', s.nc ? 'De negatieve gedachte: {nc}.' : '', 'Klopt dat nog?'].filter(Boolean),
@@ -703,12 +757,14 @@ async function timeCheck(s) {
 async function desensitize(s, resumed) {
   phase(3);
   const body = (s.body || []).filter((b) => b !== 'Weet ik niet').join(', ').toLowerCase();
-  const vars = { image: s.image, nc: s.nc, body, label: s.label };
-  const intro = [resumed ? 'Er kwam nog iets op. Laten we daar weer mee verder gaan.' : 'We gaan nu verwerken.'];
-  if (s.type === 'flashforward') intro.push(s.image ? 'Breng het ergste beeld voor je: {image}.' : 'Breng het ergste beeld voor je.');
+  const vars = { image: s.image, nc: s.nc, body, label: s.label, moment: s.moment ? s.moment.image : '' };
+  const intro = [s.moment ? 'We doen met dat moment hetzelfde als net.' : resumed ? 'Er kwam nog iets op. Laten we daar weer mee verder gaan.' : 'We gaan nu verwerken.'];
+  if (s.moment) intro.push(s.moment.image ? 'Breng dat moment voor je: {moment}.' : 'Breng dat moment voor je.');
+  else if (s.type === 'flashforward') intro.push(s.image ? 'Breng het ergste beeld voor je: {image}.' : 'Breng het ergste beeld voor je.');
   else intro.push(s.image ? 'Breng het beeld voor je: {image}.' : 'Breng het voorval voor je: {label}.');
-  if (s.nc) intro.push('Zeg in gedachten: {nc}.');
-  if (body) intro.push('En voel waar het zit: {body}.');
+  if (s.nc && !s.moment) intro.push('Zeg in gedachten: {nc}.');
+  if (s.moment) intro.push('Voel waar het zit in je lichaam.');
+  else if (body) intro.push('En voel waar het zit: {body}.');
   if (emdr2On() && !resumed) intro.push('Elke set duurt 30 seconden. Vlak ervoor haal je het naarste moment zo scherp mogelijk voor je, zodat de spanning even oploopt. Zo is er met minder sets hetzelfde effect.');
   if (taskOn(s, procProfile(s)) && !resumed) intro.push('Af en toe klinkt er een toon hoger dan de rest. Tik dan op het scherm of op de spatiebalk. Mis je er een, geen probleem: het gaat om de drukte in je hoofd, niet om een score.');
   intro.push('Druk op Start als je het voelt. Laat dan komen wat komt.');
@@ -725,7 +781,9 @@ async function desensitize(s, resumed) {
   };
   for (let guard = 0; guard < 80; guard++) {
     if ((await timeCheck(s)) === 'close') return 'close';
-    await runSet(s, instruction, { arousal: true });
+    /* Na wegdrijven: twee korte, lichtere sets, daarna weer gewoon. */
+    if (s.light > 0) { s.light--; await runSet(s, instruction, lightSet(s)); }
+    else await runSet(s, instruction, { arousal: true });
     sinceCheck++;
     const r = await ask({ text: [pick(T.afterSet)], input: { type: 'choices', options: T.afterOptions, note: true } });
     if (r.note) s.notes.push({ t: Date.now(), set: s.sets, text: r.note });
@@ -753,6 +811,10 @@ async function desensitize(s, resumed) {
       if (x.close) return x.close;
       if (x.checked) out = handle(x);
       else instruction = x.instruction;
+    } else if (v === 'away') {
+      const x = await drifted(s);
+      if (x.close) return x.close;
+      instruction = x.instruction;
     } else if (v === 'big') {
       const b = await ask({ text: T.big, input: { type: 'choices', options: T.bigOptions } });
       if (b.value === 'close') { s.referral = true; return 'close-referral'; }
@@ -768,10 +830,86 @@ async function desensitize(s, resumed) {
   return 'close';
 }
 
+/* 1.7.0: wegdrijven, wazig of verdoofd. EMDR vraagt duale aandacht: met één been in het hier en nu. Eerst aarden,
+   daarna korter en lichter verder; de tweede keer raadt de begeleider aan om af te sluiten, de derde keer sluiten we af. */
+async function drifted(s) {
+  s.away = (s.away || 0) + 1;
+  s.heavier = false; s.task = false;
+  saveDraft(s);
+  if (s.away >= 3) {
+    await ask({ text: T.awayAgain.slice(0, 1).concat(['We sluiten daarom nu zorgvuldig af.']), actions: [A.next('Afsluiten')] });
+    return { close: 'close' };
+  }
+  await ask({ title: 'Even terug naar hier', text: T.away, input: { type: 'timer', seconds: 20 }, actions: [A.next('Gedaan')] });
+  let back = await ask({ text: T.awayAsk, input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, ik ben er weer' }, { value: 'no', label: 'Nog niet helemaal' }, { value: 'close', label: 'Ik wil afsluiten' }] } });
+  if (back.value === 'no') {
+    await ask({ text: T.away2, input: { type: 'timer', seconds: 20 }, actions: [A.next('Gedaan')] });
+    back = await ask({ text: T.awayAsk, input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, ik ben er weer' }, { value: 'close', label: 'Nog niet, of ik weet het niet', hint: 'dan sluiten we rustig af' }] } });
+  }
+  if (back.value === 'close') return { close: 'close' };
+  if (s.away >= 2) {
+    const c = await ask({ text: T.awayAgain, input: { type: 'choices', options: [{ value: 'close', label: 'Zorgvuldig afsluiten', hint: 'aanbevolen' }, { value: 'go', label: 'Ik ben er echt weer bij, verder' }] } });
+    if (c.value === 'close') return { close: 'close' };
+  }
+  s.light = 2;
+  await ask({ text: T.awayGo, actions: [A.start('Verder')] });
+  return { instruction: s.audioOnly || Settings.p('process').mode === 'none' ? T.awayInstrSound : T.awayInstr };
+}
+
+/* 1.7.0: na een 0 het hele voorval nalopen. Het standaardprotocol doet dat ook: met gesloten ogen de hele herinnering
+   langs, en elk beeld dat nog naar voelt wordt ook tot een 0 verwerkt. Niet bij een flashforward (daar is er één beeld). */
+const MAX_MOMENTS = 3;
+async function wholeFilm(s) {
+  if (s.type === 'flashforward' || s.filmDone) { s.moment = null; return 'done'; }
+  s.moments = s.moments || [];
+  for (;;) {
+    const again = s.moments.length > 0;
+    const r = await ask({
+      text: again
+        ? ['Loop het hele voorval nog eens langs, van begin tot eind.', 'Is er nog een moment dat naar voelt?']
+        : ['Doe je ogen dicht als dat prettig is, en loop het hele voorval langs, als een filmpje van begin tot eind.', 'Is er nog een ander moment dat naar voelt?'],
+      input: { type: 'choices', options: [{ value: 'no', label: 'Nee, het voelt overal rustig' }, { value: 'yes', label: 'Ja, er is nog een moment' }] }
+    });
+    if (r.value === 'no') break;
+    if (s.moments.length >= MAX_MOMENTS) {
+      await ask({ text: ['Je hebt vandaag al veel gedaan. Dit moment mag een volgende keer.', 'We ronden dit nu rustig af.'], actions: [A.next()] });
+      return 'close';
+    }
+    const m = await ask({
+      text: ['Zet het filmpje stil op dat moment, alsof het een foto is. Wat zie je?'],
+      input: { type: 'text', placeholder: 'bijv. de stilte erna' }, actions: [{ label: 'Alleen voor mezelf', value: 'skip', kind: 'ghost' }, A.next()]
+    });
+    const image = m.action === 'skip' ? '' : m.value || '';
+    const q = await ask({
+      text: ['Hoe storend voelt dat moment nu, van 0 tot 10?'],
+      input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: 4 }, actions: [A.next()]
+    });
+    if (q.value === 0) continue;
+    if (q.value >= 9) {
+      await ask({ text: ['Dat is veel voor een klein voorval. Dan is het verstandig om nu rustig af te sluiten.', 'Blijft dit moment zo heftig, kijk er dan samen met een therapeut naar.'], actions: [A.next('Afsluiten')] });
+      s.sudNow = q.value; s.sudHistory.push({ t: Date.now(), v: q.value });
+      return 'close';
+    }
+    const mo = { image, start: q.value, end: null };
+    s.moments.push(mo);
+    s.moment = mo;
+    s.sudNow = q.value;
+    s.sudHistory.push({ t: Date.now(), v: q.value });
+    saveDraft(s);
+    const d = await desensitize(s, true);
+    mo.end = s.sudNow;
+    s.moment = null;
+    if (d !== 'done') return d;
+  }
+  s.filmDone = true;
+  return 'done';
+}
+
 /* Terug naar het doelwit en meten (SUD). */
 async function checkTarget(s) {
+  const mo = s.moment;
   const r = await ask({
-    text: [pick(T.returnTarget), T.sudAsk], vars: { label: s.label },
+    text: [mo ? (mo.image ? 'Ga nu terug naar dat moment: {moment}. Hoe zie je het nu voor je?' : 'Ga nu terug naar dat moment. Hoe zie je het nu voor je?') : pick(T.returnTarget), T.sudAsk], vars: { label: s.label, moment: mo ? mo.image : '' },
     input: { type: 'scale', kind: 'sud', min: 0, max: 10, value: s.sudNow ?? s.sudStart ?? 5 }, actions: [A.next()]
   });
   const prev = s.sudNow ?? s.sudStart;
@@ -782,7 +920,7 @@ async function checkTarget(s) {
   Session.light(clamp((s.sudStart - v) / Math.max(s.sudStart, 1), 0, 1) * 0.75, 0);
   const trend = prev == null ? '' : v < prev ? 'Het is gezakt van ' + prev + ' naar ' + v + '.' : v === prev ? 'Het is nog een ' + v + '.' : 'Het is gestegen naar een ' + v + '. Dat gebeurt soms, en het betekent niet dat het misgaat.';
   if (v === 0) {
-    await ask({ text: [trend, s.type === 'flashforward' ? 'Het ergste beeld voelt neutraal. Mooi werk.' : 'Het voorval voelt neutraal. Mooi werk.'].filter(Boolean), actions: [A.next()] });
+    await ask({ text: [trend, mo ? 'Dit moment voelt nu ook neutraal. Mooi werk.' : s.type === 'flashforward' ? 'Het ergste beeld voelt neutraal. Mooi werk.' : 'Dit beeld voelt neutraal. Mooi werk.'].filter(Boolean), actions: [A.next()] });
     return { done: true };
   }
   if (v === 1) {
@@ -887,7 +1025,7 @@ async function install(s) {
   Session.light(0.8, 0);
   const r = await ask({
     text: [(s.type === 'flashforward' ? 'Nu versterken we de helpende gedachte.' : 'De spanning is gezakt. Nu versterken we de helpende gedachte.') +
-      ' De sets zijn nu kort en langzamer: een paar keer heen en weer, zodat de gedachte helder blijft.',
+      ' De sets zijn nu kort: een paar seconden, op hetzelfde tempo als net.',
       s.vocStart != null ? 'Eerder koos je: {pc}. Past die nog, of is er nu een betere zin?' : 'Je koos: {pc}. Past die?'],
     vars: { pc: s.pc },
     input: { type: 'choices', options: [{ value: 'keep', label: 'Die past' }, { value: 'change', label: 'Ik kies andere woorden' }] }
@@ -899,7 +1037,7 @@ async function install(s) {
   for (let n = 0; n < 8; n++) {
     /* Zit er iets dwars, dan is dat iets naars: dat verwerk je met een gewone, snelle set. Daarna weer langzaam. */
     if (block) await runSet(s, 'Richt je op wat er dwars zit. Laat komen wat komt.');
-    else await runSet(s, n === 0 ? tplPlain('Houd het voorval en de woorden ‘{pc}’ samen vast.', { pc: s.pc }) : pick(T.installCont), slowSet(s));
+    else await runSet(s, n === 0 ? tplPlain('Houd het voorval en de woorden ‘{pc}’ samen vast.', { pc: s.pc }) : pick(T.installCont), pcSet(s));
     block = false;
     const a = await ask({
       text: ['Hoe waar voelen de woorden {pc} nu?'], vars: { pc: s.pc },
@@ -913,7 +1051,7 @@ async function install(s) {
     if (voc >= 7) {
       if (prev >= 7) break;
       await ask({ text: ['Een 7. Nog één set, om het goed te laten landen.'], actions: [A.start()] });
-      await runSet(s, 'Laat het landen.', slowSet(s));
+      await runSet(s, 'Laat het landen.', pcSet(s));
       break;
     }
     stall = voc <= prev ? stall + 1 : 0;
@@ -1005,6 +1143,42 @@ async function futureTemplate(s) {
   s.future = 'deels';
 }
 
+/* 1.7.0: van verbeelding naar het echte leven. Het protocol sluit af met een kleine opdracht in het echt. Bij een
+   herinnering één kleine stap (de terugblik na een week vraagt ernaar), bij een flashforward de datum (de dag erna
+   vraagt het beginscherm hoe het ging). */
+async function realLife(s) {
+  phase(6);
+  if (s.type === 'flashforward') {
+    const r = await ask({
+      text: ['Wanneer is het zover: {label}?', 'De dag erna vraag ik op het beginscherm hoe het ging. Alleen als je dat wilt.'],
+      vars: { label: s.label }, input: { type: 'date', min: dayKey(Date.now()) },
+      actions: [{ label: 'Overslaan', value: 'skip', kind: 'ghost' }, A.next()]
+    });
+    if (r.action !== 'skip' && isDayKey(r.value)) s.eventAt = r.value;
+    return;
+  }
+  const r = await ask({
+    text: ['Wat je nu in gedachten hebt geoefend, wordt sterker als je het ook een keer in het echt doet.', 'Welke kleine stap wil je de komende week zetten? Hoe kleiner, hoe beter.'],
+    input: { type: 'text', placeholder: 'bijv. die collega gewoon gedag zeggen', max: 140 },
+    actions: [{ label: 'Overslaan', value: 'skip', kind: 'ghost' }, A.next()]
+  });
+  if (r.action !== 'skip' && r.value) s.step = r.value;
+}
+
+/* 1.7.0: positief afsluiten, een vaste stap uit het standaardprotocol. Eén vraag, en na een afgeronde sessie een paar
+   seconden om het te laten landen (6 langzame bewegingen, net als bij een krachtbron). */
+async function positiveClose(s, land) {
+  const r = await ask({
+    text: ['Wat is het beste of het meest positieve dat je vandaag over jezelf hebt gemerkt?', land ? 'Klein mag ook. Druk op Start, en laat het een paar seconden landen.' : 'Klein mag ook. Bijvoorbeeld dat je op tijd bent gestopt.'],
+    input: { type: 'text', placeholder: land ? 'bijv. dat ik rustig kan blijven' : 'bijv. dat ik goed voor mezelf zorg', max: 160 },
+    actions: [A.skip(), land ? A.start() : A.next()]
+  });
+  if (r.action === 'skip') return;
+  s.positive = r.value || '';
+  saveDraft(s);
+  if (land) await runSet(s, s.positive ? tplPlain('‘{p}’', { p: s.positive }) : 'Denk eraan, en voel hoe dat is.', { profile: resourceProfile(calmProfile(s)), tag: 'kort, langzaam', countdown: 0 });
+}
+
 async function closeComplete(s) {
   phase(6);
   Session.light(1, 0);
@@ -1016,6 +1190,7 @@ async function closeComplete(s) {
   const lines = ['Bij de start was het een ' + s.sudStart + ', nu een ' + s.sudEnd + '.'];
   if (s.vocStart != null && s.vocEnd != null) lines.push('De helpende gedachte voelde eerst als een ' + s.vocStart + ' van 7, nu als een ' + s.vocEnd + '.');
   if (s.sudEnd >= 3) lines.push('Er is nog wat over. Dat is prima: een volgende keer kun je verder, ik vraag er dan naar.');
+  await positiveClose(s, true);
   await ask({ title: 'Afronden', text: lines.concat(T.aftercare), actions: [A.next()] });
   const n = await ask({
     text: ['Wil je nog iets voor jezelf opschrijven? Het komt in je logboek, alleen op dit apparaat.'],
@@ -1048,16 +1223,21 @@ async function closeIncomplete(s, opt = {}) {
   });
   const calm = calmProfile(s);
   await BLS.run({ living: true, profile: calm, cycles: Math.max(8, calm.cycles), instruction: 'Rustig. Voel de rust.', countdown: 0, place: true });
+  await positiveClose(s, false);
   const st = await ask({ text: ['Hoeveel spanning voel je nu, van 0 tot 10?'], input: { type: 'scale', kind: 'stress', min: 0, max: 10, value: 3 }, actions: [A.next()] });
   s.tensionEnd = st.value;
   const lines = ['Je hebt goed voor jezelf gezorgd door op tijd te stoppen.'];
   lines.push(opt.referral ? T.referral : 'Een volgende keer kun je verder met dit voorval. Ik vraag je dan hoe het ermee staat.');
+  if (s.away >= 2) lines.push(T.awayAdvice);
   if (st.value >= 7) lines.push('Je bent nog behoorlijk gespannen. Doe een rustige oefening, zoals de vier elementen. Zakt het niet, bel dan iemand die je vertrouwt, of je huisarts.');
-  await ask({
+  /* 1.7.0: verwijst de begeleider je door, dan biedt hij meteen een overzicht aan om mee te nemen. */
+  const refer = opt.referral || s.away >= 2;
+  const last = await ask({
     title: 'Tot de volgende keer', text: lines.concat(T.aftercare),
     box: opt.referral || st.value >= 9 ? { tone: 'crisis', html: CRISIS_HTML } : null,
-    actions: [A.next('Afronden')]
+    actions: refer ? [{ label: 'Overzicht maken', value: 'overview', kind: 'ghost' }, A.next('Afronden')] : [A.next('Afronden')]
   });
+  if (last.action === 'overview') s.offer = 'overview';
   finishSession(s, 'niet afgerond');
   s.outro = 'night';
 }

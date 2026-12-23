@@ -88,7 +88,7 @@ async function barSet(p) {
     await W(p, 'De sets zijn nu kort'); await C(p, 'Die past');
     await W(p, 'Hoe waar voelt dat nu'); await tick(p, 5); await B(p, 'Verder');
     const i1 = await fullSet(p);
-    check(i1.total < 9 && Math.abs(i1.bar - 6) < 1 && /langzaam/.test(i1.meta), 'flashforward versterken: ' + i1.bar.toFixed(1) + ' s stimulatie, ' + i1.total.toFixed(1) + ' s van begin tot eind (was ruim 25 s)');
+    check(i1.total < 9 && Math.abs(i1.bar - 6) < 1 && /kort/.test(i1.meta), 'flashforward versterken: ' + i1.bar.toFixed(1) + ' s stimulatie, ' + i1.total.toFixed(1) + ' s van begin tot eind (was ruim 25 s)');
     await W(p, 'Hoe waar voelen de woorden'); await tick(p, 7); await B(p, 'Verder');
     await W(p, 'Een 7'); await B(p, 'Start');
     const i2 = await fullSet(p);
@@ -104,7 +104,9 @@ async function barSet(p) {
     await C(p, 'Rustig, het ging goed');
     await W(p, 'Nog één keer'); await B(p, 'Start');
     await fullSet(p);
+    await W(p, 'Wanneer is het zover'); await B(p, 'Overslaan');
     await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
+    await W(p, 'meest positieve'); await B(p, 'Overslaan');
     await W(p, 'nu een 0'); await B(p, 'Verder');
     await W(p, 'opschrijven'); await B(p, 'Overslaan');
     /* slotbeeld met lichtje */

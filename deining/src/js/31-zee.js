@@ -68,7 +68,7 @@ Object.assign(BlsRenderer.prototype, {
   touch(x, y, strength = 1) {
     const t = this.time || 0, y0 = this.seaY0();
     this.touches = (this.touches || []).filter((r) => t - r.t0 < 3.2).slice(-24);
-    if (y > y0 + 3) this.touches.push({ x, y, t0: t, s: strength, seed: Math.random() * 1000 });
+    if (y > y0 + 3) { this.touches.push({ x, y, t0: t, s: strength, seed: Math.random() * 1000 }); this.residentTouch(x, y); }
     else {
       const ty = y0 + (this.waterBottom() - y0) * (0.25 + Math.random() * 0.5);
       (this.falling = this.falling || []).push({ x, y: Math.max(8, y), ty, t0: t, dur: 0.9 + ((ty - y) / this.H) * 0.9 });
@@ -181,10 +181,13 @@ function bindSea(scene, pv) {
     const m = $('.modules'), cb = r.c.getBoundingClientRect();
     r.visBottom = m ? m.getBoundingClientRect().top - cb.top - 4 : null;
     if (hint) hint.style.top = Math.max(8, r.seaY0() - 34) + 'px';
+    /* Sterren niet achter de titel en de knoppen. */
+    r.starAvoid = $$('.brand h1, .brand p, .brand .powered, .home-tools', scene).map((el) => { const q = document.createRange(); q.selectNodeContents(el); const b = q.getBoundingClientRect(); return [b.left - cb.left - 8, b.top - cb.top - 6, b.right - cb.left + 8, b.bottom - cb.top + 6]; });
   };
   let hint = null;
   const list = lanternsFromJournal();
   r.setLanterns(list);
+  r.setStars(starsFromJournal());
   const fresh = list.find((l) => l.fresh);
   if (fresh) Store.set('lanternSeen', fresh.id);
   const tip = document.createElement('p');
@@ -211,21 +214,28 @@ function bindSea(scene, pv) {
     Sound.hit(Sound.now() + (kind === 'sky' ? 1.0 : 0.01), side, { soundOn: true, sound: 'drop', pitch: 480 + Math.random() * 260, length: 150, volume: 26, stereo: 60 }, 'calm');
   };
   scene.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, a, nav, .brand')) return;
+    if (e.target.closest('button, a, nav')) return;
     const [x, y] = local(e);
+    /* Het titelblok is breder dan de woorden: naast de letters is gewoon lucht. */
+    if (e.target.closest('.brand') && r.starAvoid.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3])) return;
     const hit = r.lanternAt(x, y);
     if (hint) hint.classList.add('gone');
-    if (hit) {
-      r.touch(hit.P.x, hit.P.y + 2, 0.7);
-      tip.textContent = lanternText(hit.L.entry);
+    const say = (text, px, py) => {
+      tip.textContent = text;
       tip.hidden = false;
-      tip.style.left = clamp(hit.P.x, 120, r.W - 120) + 'px';
-      tip.style.top = Math.max(8, hit.P.y - 54 * Math.max(0.6, hit.P.s)) + 'px';
+      tip.style.left = clamp(px, 120, r.W - 120) + 'px';
+      tip.style.top = Math.max(8, py) + 'px';
       tip.classList.remove('on'); void tip.offsetWidth; tip.classList.add('on');
       clearTimeout(tipTimer); tipTimer = setTimeout(() => tip.classList.remove('on'), 3800);
+    };
+    if (hit) {
+      r.touch(hit.P.x, hit.P.y + 2, 0.7);
+      say(lanternText(hit.L.entry), hit.P.x, hit.P.y - 54 * Math.max(0.6, hit.P.s));
       plink(x, 'water');
       return;
     }
+    const star = y < r.seaY0() ? r.starAt(x, y) : null;
+    if (star) { say(starText(star), star.s.x, star.low + 12); return; }
     const kind = r.touch(x, y, 1);
     plink(x, kind);
   });

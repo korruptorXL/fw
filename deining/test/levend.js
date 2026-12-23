@@ -88,6 +88,7 @@ async function shootSet(p, name, slow) {
   await C(p, 'Het wordt rustiger');
   await W(p, 'Hoe storend voelt het nu'); await tick(p, 0); await B(p, 'Verder');
   await W(p, 'neutraal'); await B(p, 'Verder');
+  await W(p, 'hele voorval langs'); await C(p, 'Nee, het voelt overal rustig');
   await W(p, 'De sets zijn nu kort');
   await C(p, 'Die past');
   await W(p, 'Hoe waar voelt dat nu'); await tick(p, 6); await B(p, 'Verder');

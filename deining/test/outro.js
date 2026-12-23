@@ -22,6 +22,8 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
     const ctx = await browser.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 1 }, extra));
     await ctx.addInitScript(() => { if (!localStorage.getItem("deining.pcptsd")) localStorage.setItem("deining.pcptsd", JSON.stringify({ at: Date.now(), exposure: false, score: 0 })); }); // 1.4.0: screeningsvragen al beantwoord
     await ctx.addInitScript((d) => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem('deining.' + k, JSON.stringify(v)); } }, SEED);
+    /* 1.7.0: soms komt er een dier langs, en dan duurt het slotbeeld langer. Hier zonder dier; de dieren zitten in v17.js. */
+    await ctx.addInitScript(() => { Math.random = () => 0.99; if (!localStorage.getItem('deining.outroAnimal')) localStorage.setItem('deining.outroAnimal', JSON.stringify({ last: 'dolfijn', miss: 0 })); });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -124,6 +126,7 @@ function check(c, m) { if (!c) throw new Error('check failed: ' + m); }
   await W(n, 'bergplaats'); await VESSEL(n); await B(n, 'Verder');
   await C(n, 'Het zit erin');
   await W(n, 'rustige plek'); await B(n, 'Start'); await stopSet(n);
+  await W(n, 'meest positieve'); await B(n, 'Overslaan');
   await W(n, 'Hoeveel spanning voel je nu'); await n.locator('.tick[data-v="2"]').click(); await B(n, 'Verder');
   await W(n, 'Ik vraag je dan hoe het ermee staat');
   await wait(n, 470);

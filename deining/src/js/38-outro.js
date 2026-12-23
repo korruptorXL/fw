@@ -15,6 +15,9 @@ class OutroScene {
     this.storm = clamp(o.storm ?? 0.3, 0, 1);
     this.hz = 0.62;
     this.lantern = !!o.lantern;
+    /* 1.7.0: soms komt er een dier langs (34-dieren.js). */
+    this.visitor = o.animal ? new SeaVisitor(o.animal, { night: this.night, dir: o.dir }) : null;
+    this.onSound = o.onSound || null;
     this.W = 0; this.H = 0; this.dpr = 1;
   }
   resize() {
@@ -39,6 +42,7 @@ class OutroScene {
   build() {
     const W = this.W, H = this.H, dpr = this.dpr, y0 = H * this.hz, rnd = seeded(808);
     const night = this.night;
+    if (this.visitor) this.visitor.layout(W, H, this.hz);
     this.bgA = this.paintBg(night ? PALETTES.night : PALETTES.evening);
     this.bgB = night ? null : this.paintBg(OUTRO_DAWN);
     /* golfjes in drie lagen, zoals op het beginscherm */
@@ -174,6 +178,7 @@ class OutroScene {
       const lx = lerp(W * 0.42, sx, k * 0.6), ly = y0 + Math.pow(d, 1.25) * (H - y0) + Math.sin(t * 0.9) * 1.3 * ls;
       paintLantern(g, lx, ly, ls * 1.25, clamp(t / 0.8, 0, 1), 0.85 + 0.15 * shimmer(t * 1.4, 1), true, night, t);
     }
+    if (this.visitor) this.visitor.draw(g, t, this.onSound);
     this.drawBirds(t);
   }
   drawGlitter(t, x, sy, p) {
@@ -232,17 +237,27 @@ class OutroScene {
 
 const Outro = (() => {
   let el = null, cv, lineEl, skipEl, scene = null, raf = 0, ro = null, done = null, timers = [], gen = 0;
-  let active = false, canSkip = false, still = false, t0 = 0;
+  let active = false, canSkip = false, still = false, t0 = 0, endT = 0, endAt = 0;
   function mount() {
     el = $('#outro'); cv = $('#outro-canvas'); lineEl = $('#outro-line'); skipEl = $('#outro-skip');
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); skip(); });
+    /* Tik je bij het dier, dan komt het nog één keer. Ergens anders tikken slaat het slotbeeld over. */
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!again(e)) skip(); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); skip(); } });
     ro = new ResizeObserver(() => { if (scene && scene.resize() && still) scene.draw(99); });
     ro.observe(cv);
   }
+  function again(e) {
+    if (!active || !canSkip || !done || !scene || !scene.visitor) return false;
+    const b = cv.getBoundingClientRect(), t = (performance.now() - t0) / 1000, x = e.clientX - b.left, y = e.clientY - b.top;
+    if (!scene.visitor.near(x, y, t)) return false;
+    const more = scene.visitor.encore(t, x);
+    clearTimeout(endT);
+    endT = setTimeout(finish, Math.max(endAt - performance.now(), more * 1000 + 700));
+    return true;
+  }
   function skip() { if (active && canSkip) finish(); }
   function finish() {
-    timers.forEach(clearTimeout); timers = [];
+    timers.forEach(clearTimeout); timers = []; clearTimeout(endT);
     if (!done) return;
     const d = done; done = null;
     d();
@@ -259,7 +274,13 @@ const Outro = (() => {
     if (!Sound.ensure()) return;
     Sound.closing(night ? 'night' : 'dawn', p.volume);
   }
-  /* o: mode ('sunrise' of 'night'), line (korte zin), storm (spanning 0..1 aan het eind) */
+  /* Water en adem van het dier: zacht, en alleen als tonen én kleine klanken aan staan. */
+  function animalSound(what, pan, k) {
+    const p = Settings.p('calm');
+    if (!p.soundOn || !Settings.g().uiSound) return;
+    if (what === 'blow') Sound.blow(pan, k, p.volume); else Sound.splash(pan, k, p.volume);
+  }
+  /* o: mode ('sunrise' of 'night'), line (korte zin), storm (spanning 0..1 aan het eind), animal ('dolfijn', 'walvis', 'adem' of niets) */
   function play(o = {}) {
     if (!el) mount();
     if (active) return Promise.resolve();
@@ -267,7 +288,8 @@ const Outro = (() => {
     active = true; canSkip = false;
     still = !livingOn();
     const night = o.mode === 'night';
-    scene = new OutroScene(cv, { mode: night ? 'night' : 'sunrise', storm: o.storm, lantern: !!o.lantern });
+    scene = new OutroScene(cv, { mode: night ? 'night' : 'sunrise', storm: o.storm, lantern: !!o.lantern, animal: still ? null : o.animal, onSound: animalSound });
+    el.dataset.animal = scene.visitor ? o.animal : '';
     lineEl.textContent = o.line || '';
     lineEl.classList.remove('show'); skipEl.classList.remove('show');
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -286,7 +308,9 @@ const Outro = (() => {
       timers.push(setTimeout(() => { canSkip = true; }, 600));
       timers.push(setTimeout(() => lineEl.classList.add('show'), still ? 150 : 2300));
       timers.push(setTimeout(() => skipEl.classList.add('show'), still ? 600 : 1800));
-      timers.push(setTimeout(finish, still ? 2800 : 5600));
+      const total = still ? 2800 : scene.visitor ? Math.round(scene.visitor.end() * 1000) + 700 : 5600;
+      endAt = performance.now() + total;
+      endT = setTimeout(finish, total);
     });
   }
   /* Na het wisselen van scherm: het moment zacht laten verdwijnen. */

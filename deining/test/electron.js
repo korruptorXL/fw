@@ -95,6 +95,31 @@ async function launch() {
   const persisted = await win.evaluate(() => ({ home: !!document.querySelector('.home'), journal: JSON.parse(localStorage.getItem('deining.journal') || '[]').length }));
   console.log('after restart:', JSON.stringify(persisted));
   await win.locator('.tool[data-go="settings"]').click();
+  /* 1.7.0: overzicht als pdf en reservekopie echt op schijf, en de kopie weer terugzetten (het bewaarvenster zelf slaan we over) */
+  await app.evaluate(({ session }, dir) => { session.defaultSession.on('will-download', (e, item) => item.setSavePath(dir + '/e-' + item.getFilename())); }, OUT);
+  fs.readdirSync(OUT).filter((f) => f.startsWith('e-deining-')).forEach((f) => fs.unlinkSync(OUT + '/' + f));
+  await win.click('#tab-general');
+  await win.click('#bk-save');
+  await win.waitForTimeout(700);
+  await win.locator('.gen-btns.bk [data-go="overview"]').click();
+  await win.locator('[data-ov="rest"]').check();
+  await win.click('#ov-pdf');
+  await win.waitForTimeout(700);
+  const saved = fs.readdirSync(OUT).filter((f) => f.startsWith('e-deining-')).sort();
+  const heads = saved.map((f) => fs.readFileSync(OUT + '/' + f, 'latin1').slice(0, 8).replace(/\s+/g, ' '));
+  console.log('saved files:', JSON.stringify(saved), JSON.stringify(heads));
+  if (saved.length !== 2 || !heads.some((h) => h.startsWith('%PDF'))) errors.push('pdf of reservekopie niet bewaard: ' + saved);
+  await win.waitForTimeout(470); await win.locator('.page.overview .back').click();
+  await win.waitForSelector('#tab-general, .home');
+  if (await win.locator('.home').count()) await win.locator('.tool[data-go="settings"]').click();
+  await win.click('#tab-general');
+  await win.setInputFiles('#bk-file', OUT + '/' + saved.find((f) => f.endsWith('.json')));
+  await win.locator('#sheet.on .btn', { hasText: 'Samenvoegen' }).click();
+  await win.waitForTimeout(400);
+  const back = await win.evaluate(() => ({ msg: document.querySelector('#bk-msg').textContent, journal: JSON.parse(localStorage.getItem('deining.journal') || '[]').length }));
+  console.log('backup merged:', JSON.stringify(back));
+  if (back.journal !== persisted.journal) errors.push('samenvoegen gaf dubbele items');
+  await win.click('#tab-calm');
   await win.click('#pv-try');
   await win.waitForSelector('#bls.on'); await win.waitForTimeout(800);
   await win.click('#bls-stop');
@@ -103,4 +128,5 @@ async function launch() {
   console.log('display sleep released after test set in settings:', freed);
   await app.close();
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no errors');
+  process.exit(errors.length ? 1 : 0);
 })().catch((e) => { console.error('TEST FAILED:', e.message); process.exit(1); });

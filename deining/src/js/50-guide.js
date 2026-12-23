@@ -418,6 +418,15 @@ const Guide = (() => {
         }
         break;
       }
+      /* 1.7.0: een datum kiezen (wanneer is het zover?) */
+      case 'date': {
+        box.innerHTML = '<label class="f-label" for="g-date">Datum</label><input id="g-date" type="date" min="' + esc(inp.min || '') + '" value="' + esc(inp.value || '') + '">';
+        const f = $('#g-date', box);
+        st.value = f.value;
+        const upd = () => { st.value = f.value; };
+        f.addEventListener('input', upd); f.addEventListener('change', upd);
+        break;
+      }
       case 'chips': {
         const sel = new Set(inp.value || []);
         const sync = () => {
