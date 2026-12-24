@@ -2,8 +2,9 @@
    Volgt de fasen van het standaardprotocol (Shapiro; De Jongh & Ten Broeke):
    check en voorbereiding, doelwit (beeld, negatieve en helpende gedachte, geloofwaardigheid,
    gevoel, spanning, lichaam), desensitisatie, installatie, lichaamsscan, afsluiting en
-   terugblik bij de volgende keer. De flashforward-variant volgt Logie & De Jongh (2014):
-   je verwerkt het ergste toekomstbeeld in plaats van een herinnering. */
+   terugblik bij de volgende keer. De flashforward-variant volgt Logie & De Jongh (2014) en het Nederlandse protocol
+   voor volwassenen (Ten Broeke, De Jongh & Hornsveld, 2025): je verwerkt het ergste toekomstbeeld in plaats van een
+   herinnering, met vaste gedachten en zonder lichaamsscan. */
 
 const PH = ['Check', 'Voorbereiding', 'Doelwit', 'Verwerken', 'Versterken', 'Lichaam', 'Afronden'];
 const phase = (i) => Session.phase(PH[i], i);
@@ -20,6 +21,15 @@ function pairPC(nc) {
   for (const g of LISTS.cognitions) for (const it of g.items) if (it[0] === nc) return it[1];
   return '';
 }
+/* 1.8.0: bij een rampbeeld gaat het er niet om wie je bent, maar dat het beeld je in zijn greep heeft. Daarom liggen de
+   gedachten in het protocol vast (Ten Broeke, De Jongh & Hornsveld, 2025, p. 2-3). Van allebei mag je afwijken. */
+const FF_NC = 'Ik ben machteloos';
+const FF_PC = 'Ik kan het aan';
+const isFF = (s) => s.type === 'flashforward';
+/* De helpende gedachte die bij de negatieve past; bij een flashforward altijd dezelfde. */
+const suggestPC = (s) => (isFF(s) ? FF_PC : pairPC(s.nc));
+/* Alles wat bij het doelwit hoort leegmaken, als je van soort wisselt. */
+const EMPTY_TARGET = () => ({ label: '', example: null, image: '', ffChain: [], nc: '', pc: '', emotions: [], body: [], vocStart: null, vocNow: null, sudStart: null, sudNow: null, sudHistory: [], sharpened: false });
 function exOf(s) { return s.example ? exampleById(s.example) : null; }
 function summarize(s) {
   return {
@@ -55,8 +65,8 @@ function calmProfile(s) {
 /* Versterken (het toekomstbeeld, het fijne gevoel; tot 1.7.0 ook de helpende gedachte): ongeveer half zo snel als
    verwerken, en vooral kort. Snelle of lange sets belasten het werkgeheugen sterk, en dat maakt ook een helpende gedachte of
    een fijn beeld vager (Hornsveld e.a., 2011). Korn en Leeds (2002) gebruiken bij versterken korte, langzame sets.
-   1.5.0: zes langzame bewegingen (drie keer heen en weer, zo'n 6 seconden), zonder aftellen; het toekomstfilmpje
-   krijgt er acht, zodat het filmpje van begin tot eind past. Daarvoor waren het er 20, plus aftellen: ruim 25 s. */
+   1.5.0: zes langzame bewegingen (drie keer heen en weer, zo'n 6 seconden), zonder aftellen; het beeld van de toekomst
+   krijgt er acht. Daarvoor waren het er 20, plus aftellen: ruim 25 s. */
 const INSTALL_PASSES = 6;
 const FUTURE_PASSES = 8;
 const INSTALL_CYCLES = INSTALL_PASSES / 2;
@@ -200,7 +210,7 @@ async function flow(s, opts = {}) {
     let d = await desensitize(s, loops > 0);
     if (d === 'done') d = await wholeFilm(s);
     if (d === 'close' || d === 'close-referral') { await closeIncomplete(s, { referral: d === 'close-referral' }); return s.offer || null; }
-    if (s.type === 'flashforward' && !s.pc) { const w = await ffWantPC(s); if (!w) break; }
+    if (isFF(s) && !s.pc) s.pc = FF_PC;
     const i = await install(s);
     if (i === 'back' && loops < 3) { loops++; continue; }
     if (i === 'back') {
@@ -210,7 +220,8 @@ async function flow(s, opts = {}) {
     }
     break;
   }
-  await bodyScan(s);
+  /* 1.8.0: bij een flashforward geen lichaamsscan (protocol 2025, p. 2). */
+  if (!isFF(s)) await bodyScan(s);
   await futureTemplate(s);
   await realLife(s);
   await closeComplete(s);
@@ -477,7 +488,7 @@ async function runSteps(steps) {
     const r = await steps[i]();
     if (r && typeof r === 'object' && r.goto != null) { i = r.goto; continue; }
     if (r === 'back') { if (i === 0) return 'back'; i -= 1; continue; }
-    if (r === 'stop' || r === 'calm') return r;
+    if (r === 'stop' || r === 'calm' || r === 'memory') return r;
     i++;
   }
   return 'ok';
@@ -498,10 +509,12 @@ async function assess(s, exampleId) {
       const before = s.type;
       await chooseType(s);
       if (before && before !== s.type) {
-        Object.assign(s, { label: '', example: null, image: '', ffChain: [], nc: '', pc: '', emotions: [], body: [], vocStart: null, vocNow: null, sudStart: null, sudNow: null, sudHistory: [], sharpened: false });
+        Object.assign(s, EMPTY_TARGET());
       }
     }
     const r = s.type === 'herinnering' ? await assessMemory(s) : await assessFlash(s);
+    /* 1.8.0: er zit een herinnering achter: die gaat eerst. Waar je tegen opzag, onthouden we voor het eind. */
+    if (r === 'memory') { const before = s.label; Object.assign(s, EMPTY_TARGET(), { type: 'herinnering', prefilled: true, ffBefore: before }); continue; }
     if (r !== 'back') return r;
   }
 }
@@ -661,6 +674,82 @@ async function assessMemory(s) {
   return runSteps(steps);
 }
 
+/* 1.8.0: twee vragen voordat een flashforward begint.
+   Eerst of er iets achter zit: volgens Logie en De Jongh (2014, p. 27) komt de flashforward pas als de herinneringen
+   erachter verwerkt zijn, of als er geen te vinden is. */
+async function flashPast(s) {
+  const r = await ask({
+    text: ['Is er iets gebeurd waardoor je hier zo tegen opziet?', 'Bijvoorbeeld dat het een eerdere keer misging.'],
+    input: { type: 'choices', options: [
+      { value: 'no', label: 'Nee, of ik weet niets' },
+      { value: 'yes', label: 'Ja, en dat voelt nog naar' },
+      { value: 'done', label: 'Ja, maar dat raakt me niet meer' }
+    ] },
+    actions: [A.back()]
+  });
+  if (r.action === 'back') return 'back';
+  if (r.value !== 'yes') return 'next';
+  const c = await ask({
+    text: ['Dan is het beter om eerst die herinnering te verwerken. Vaak zie je er daarna al minder tegen op.', 'Gaat het om één klein voorval, van de laatste tijd?'],
+    input: { type: 'choices', options: [
+      { value: 'memory', label: 'Ja, ik begin met die herinnering', hint: 'aanbevolen' },
+      { value: 'big', label: 'Nee, het is iets groots of ouds' },
+      { value: 'go', label: 'Toch verder met wat er komt' }
+    ] },
+    actions: [A.back()]
+  });
+  if (c.action === 'back') return flashPast(s);
+  if (c.value === 'memory') return 'memory';
+  if (c.value === 'go') return 'next';
+  const b = await ask({
+    title: 'Hier hoort begeleiding bij',
+    text: ['Wat je beschrijft, is meer dan een klein voorval. Zelf verwerken past daar niet bij, en het beeld van wat er komt hangt eraan vast.', 'Je huisarts of praktijkondersteuner ggz kan je verwijzen. Een EMDR-therapeut vind je ook in het register op emdr.nl.', 'De rustige oefeningen kun je wel gewoon doen.'],
+    actions: [{ label: 'Naar het begin', value: 'stop', kind: 'ghost' }, { label: 'Tot rust komen', value: 'calm', kind: 'primary' }]
+  });
+  return b.action;
+}
+/* Daarna of de angst terecht waarschuwt. Dat vraagt het protocol niet zo; een therapeut merkt het in het gesprek. */
+async function flashDanger() {
+  const r = await ask({
+    text: ['Is er een echte kans dat je gevaar loopt?', 'Bijvoorbeeld door bedreiging, geweld of stalking.'],
+    input: { type: 'choices', options: [{ value: 'no', label: 'Nee, het is vooral spannend' }, { value: 'yes', label: 'Ja, dat zou kunnen' }] },
+    actions: [A.back()]
+  });
+  if (r.action === 'back') return 'back';
+  if (r.value === 'no') return 'next';
+  const b = await ask({
+    title: 'Je veiligheid gaat voor',
+    text: ['Dan waarschuwt je spanning je ergens voor. Die moeten we nu niet kleiner maken.', 'Regel eerst dat je veilig bent, en doe dat niet alleen. Bespreek het met iemand die je vertrouwt. Gaat het over je werk, dan ook met je leidinggevende of de vertrouwenspersoon.'],
+    box: { tone: 'crisis', html: SAFETY_HTML },
+    actions: [{ label: 'Tot rust komen', value: 'calm', kind: 'ghost' }, A.next('Naar het begin')]
+  });
+  return b.action === 'calm' ? 'calm' : 'stop';
+}
+/* De vaste negatieve gedachte. Roept hij weinig op, dan mag er een zin komen die de spanning wel laat stijgen. */
+async function flashNC(s) {
+  for (;;) {
+    const own = s.nc && s.nc !== FF_NC;
+    const r = await ask({
+      text: ['Kijk naar dat beeld, en zeg in gedachten: {nc}.', own ? 'Voel je de spanning die erbij hoort?' : 'Die zin past bijna altijd bij een beeld van iets wat nog moet komen: het beeld heeft je in zijn greep. Voel je de spanning die erbij hoort?'],
+      vars: { nc: own ? s.nc : FF_NC },
+      input: { type: 'choices', options: [
+        { value: 'keep', label: 'Ja, met deze zin verder' },
+        { value: 'own', label: 'Weinig, ik kies een andere zin', hint: 'een zin die meer spanning oproept' }
+      ] },
+      actions: [A.back()]
+    });
+    if (r.action === 'back') return 'back';
+    if (r.value === 'keep') { if (!own) s.nc = FF_NC; return 'next'; }
+    const c = await ask({
+      text: ['Welke zin maakt het beeld het spannendst?'],
+      input: { type: 'cognition', mode: 'nc', value: own ? s.nc : '', required: true, suggest: own ? FF_NC : '', suggestLabel: 'De vaste zin' }, actions: [A.back(), A.next()]
+    });
+    if (c.action === 'back') continue;
+    s.nc = c.value;
+    return 'next';
+  }
+}
+
 async function assessFlash(s) {
   const steps = [
     async () => {
@@ -675,6 +764,8 @@ async function assessFlash(s) {
       s.example = r.example || null;
       return r.action;
     },
+    async () => flashPast(s),
+    async () => flashDanger(),
     async () => {
       const r = await ask({
         text: ['Stel je voor dat het misgaat. Wat is het ergste dat er zou kunnen gebeuren?'],
@@ -706,35 +797,44 @@ async function assessFlash(s) {
       if (r.action !== 'back') s.image = r.value || worst;
       return r.action;
     },
-    async () => {
-      const r = await ask({
-        text: ['Welke negatieve gedachte over jezelf hoort bij dat beeld?', 'Weet je het niet, sla het dan gerust over.'],
-        input: { type: 'cognition', mode: 'nc', value: s.nc, suggest: exOf(s) ? exOf(s).nc : '', suggestLabel: 'Past vaak bij dit voorval' }, actions: [A.back(), A.skip(), A.next()]
-      });
-      if (r.action === 'back') return 'back';
-      s.nc = r.action === 'skip' ? '' : r.value;
-      return 'next';
-    },
+    async () => flashNC(s),
     async () => emotionStep(s, true),
-    async () => sudStep(s, 3),
+    async () => sudStep(s, 5),
     async () => bodyStep(s)
   ];
   return runSteps(steps);
 }
 
+/* 1.8.0: een vervolgsessie begint bij het beeld zoals het nu is, zonder de negatieve gedachte (standaardprotocol voor
+   volwassenen, 2023, p. 12), en vraagt opnieuw waar je het voelt. Hoe waar de helpende gedachte is, komt bij het versterken. */
 async function reassess(s, prev) {
   Object.assign(s, {
     type: prev.type || 'herinnering', label: prev.label, image: prev.image || '', nc: prev.nc || '', pc: prev.pc || '',
-    emotions: prev.emotions || [], body: prev.body || [], continuedFrom: prev.id, root: prev.root || prev.id, ffChain: prev.ff || []
+    emotions: prev.emotions || [], body: [], continuedFrom: prev.id, root: prev.root || prev.id, ffChain: prev.ff || []
   });
   const r = await ask({
-    text: ['We gaan verder met {label}.', s.image ? 'Je beeld was: {image}.' : '', s.nc ? 'De negatieve gedachte: {nc}.' : '', 'Klopt dat nog?'].filter(Boolean),
-    vars: { label: s.label, image: s.image, nc: s.nc },
-    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, dat klopt' }, { value: 'redo', label: 'Ik wil het opnieuw invullen' }] }
+    text: ['We gaan verder met {label}.', s.image ? 'Vorige keer was dit je beeld: {image}.' : '', 'Haal het weer voor je, zoals het er nu uitziet. Klopt het beeld nog?'].filter(Boolean),
+    vars: { label: s.label, image: s.image },
+    input: { type: 'choices', options: [
+      { value: 'yes', label: 'Ja, dat klopt' },
+      { value: 'other', label: 'Het ziet er nu anders uit' },
+      { value: 'redo', label: 'Ik wil het opnieuw invullen' }
+    ] }
   });
   if (r.value === 'redo') {
-    const again = s.type === 'flashforward' ? await assessFlash(s) : await assessMemory(s);
-    return again === 'back' ? reassess(s, prev) : again;
+    s.continuedFrom = null;
+    const again = isFF(s) ? await assessFlash(s) : await assessMemory(s);
+    if (again === 'back') return reassess(s, prev);
+    /* Bij het opnieuw invullen bleek er een herinnering achter te zitten: die is een eigen voorval. */
+    if (again === 'memory') { const before = s.label; Object.assign(s, EMPTY_TARGET(), { type: 'herinnering', prefilled: true, ffBefore: before, root: s.id }); return assess(s); }
+    return again;
+  }
+  if (r.value === 'other') {
+    const o = await ask({
+      text: ['Wat zie je nu voor je? Neem wat nu het naarst is, alsof het een foto is.'],
+      input: { type: 'text', placeholder: 'bijv. hoe hij de kamer uitliep' }, actions: [{ label: 'Alleen voor mezelf', value: 'skip', kind: 'ghost' }, A.next()]
+    });
+    s.image = o.action === 'skip' ? '' : o.value || '';
   }
   s.sudStart = prev.sudNowReeval;
   s.sudNow = s.sudStart;
@@ -746,10 +846,8 @@ async function reassess(s, prev) {
     });
     return c.action;
   }
-  if (s.pc) {
-    const v = await askVoc(s);
-    s.vocStart = v;
-  }
+  const w = await ask({ text: ['Waar in je lichaam voel je het nu?'], input: { type: 'chips', options: LISTS.body, value: [] }, actions: [A.next()] });
+  s.body = w.value || [];
   return 'ok';
 }
 
@@ -782,9 +880,10 @@ async function desensitize(s, resumed) {
   const vars = { image: s.image, nc: s.nc, body, label: s.label, moment: s.moment ? s.moment.image : '' };
   const intro = [s.moment ? 'We doen met dat moment hetzelfde als net.' : resumed ? 'Er kwam nog iets op. Laten we daar weer mee verder gaan.' : 'We gaan nu verwerken.'];
   if (s.moment) intro.push(s.moment.image ? 'Breng dat moment voor je: {moment}.' : 'Breng dat moment voor je.');
-  else if (s.type === 'flashforward') intro.push(s.image ? 'Breng het ergste beeld voor je: {image}.' : 'Breng het ergste beeld voor je.');
+  else if (isFF(s)) intro.push(s.image ? 'Breng het ergste beeld voor je: {image}.' : 'Breng het ergste beeld voor je.');
   else intro.push(s.image ? 'Breng het beeld voor je: {image}.' : 'Breng het voorval voor je: {label}.');
-  if (s.nc && !s.moment) intro.push('Zeg in gedachten: {nc}.');
+  /* De negatieve gedachte hoort bij de allereerste set, niet bij het hervatten van een vorige sessie. */
+  if (s.nc && !s.moment && !s.continuedFrom) intro.push('Zeg in gedachten: {nc}.');
   if (s.moment) intro.push('Voel waar het zit in je lichaam.');
   else if (body) intro.push('En voel waar het zit: {body}.');
   if (emdr2On() && !resumed) intro.push('Elke set duurt 30 seconden. Vlak ervoor haal je het naarste moment zo scherp mogelijk voor je, zodat de spanning even oploopt. Zo is er met minder sets hetzelfde effect.');
@@ -948,18 +1047,23 @@ async function checkTarget(s) {
   if (v === 1) {
     const q = await ask({
       text: [trend, 'Wat maakt het een 1 en geen 0?'].filter(Boolean),
-      input: { type: 'choices', options: [{ value: 'eco', label: 'Het was gewoon niet fijn, en dat mag zo blijven' }, { value: 'more', label: 'Er zit nog iets' }] }
+      input: { type: 'choices', options: [
+        /* Een beetje spanning vooraf kan nuttig zijn (Logie & De Jongh, 2014, p. 31). */
+        isFF(s) && !mo ? { value: 'eco', label: 'Een beetje spanning mag, dat houdt me scherp' } : { value: 'eco', label: 'Het was gewoon niet fijn, en dat mag zo blijven' },
+        { value: 'more', label: 'Er zit nog iets' }
+      ] }
     });
     if (q.value === 'eco') { s.ecological = true; return { done: true }; }
   }
   if (v >= 9) {
     const q = await ask({
       text: [trend, 'Het is nu heel heftig. Wat heb je nodig?'].filter(Boolean),
-      input: { type: 'choices', options: [{ value: 'breathe', label: 'Even ademen' }, { value: 'calm', label: 'Naar mijn rustige plek' }, { value: 'go', label: 'Toch doorgaan' }, { value: 'close', label: 'Afsluiten voor nu', hint: 'aanbevolen' }] }
+      input: { type: 'choices', options: withResource([{ value: 'breathe', label: 'Even ademen' }, { value: 'calm', label: 'Naar mijn rustige plek' }, { value: 'go', label: 'Toch doorgaan' }, { value: 'close', label: 'Afsluiten voor nu', hint: 'aanbevolen' }]) }
     });
     if (q.value === 'close') return { close: 'close' };
     if (q.value === 'breathe') await miniBreathing();
     if (q.value === 'calm') await miniCalmPlace();
+    if (q.value === 'kracht') await miniResource();
   }
   const w = await ask({
     text: [v >= 9 || v === 1 ? '' : trend, 'Wat is er nu nog het naarst aan? Je mag het opschrijven, of alleen voor jezelf benoemen.'].filter(Boolean),
@@ -978,7 +1082,10 @@ async function stuck(s) {
   if (r.value === 'heavier') { s.heavier = true; await ask({ text: T.heavier, actions: [A.start()] }); return { instruction: T.heavierInstr }; }
   if (r.value === 'body') { await ask({ text: T.bodyFocus, actions: [A.start()] }); return { instruction: T.bodyInstr }; }
   if (r.value === 'question') {
-    const q = pick(s.type === 'flashforward' ? QUESTIONS.flash : QUESTIONS.memory);
+    /* 1.8.0: heb je een steunfiguur bewaard, dan stelt die de eerste vraag. */
+    const v = s.askedVoice ? null : Resources.voice();
+    s.askedVoice = true;
+    const q = v ? 'Wat zou ‘' + Resources.name(v) + '’ hierover tegen je zeggen?' : pick(isFF(s) ? QUESTIONS.flash : QUESTIONS.memory);
     await ask({ text: [T.questionIntro], quote: q, textAfter: [T.questionOutro], actions: [A.start()] });
     return { instruction: T.questionInstr };
   }
@@ -987,7 +1094,7 @@ async function stuck(s) {
 }
 
 async function stronger(s, n) {
-  const r = await ask({ text: [n >= 2 ? T.strong2 : pick(T.strong)], input: { type: 'choices', options: T.strongOptions } });
+  const r = await ask({ text: [n >= 2 ? T.strong2 : pick(T.strong)], input: { type: 'choices', options: withResource(T.strongOptions) } });
   if (r.value === 'close') return { close: 'close' };
   if (r.value === 'breathe') {
     await miniBreathing();
@@ -995,8 +1102,8 @@ async function stronger(s, n) {
     if (go.action === 'close') return { close: 'close' };
     return { instruction: pick(T.cont) };
   }
-  if (r.value === 'calm') {
-    await miniCalmPlace();
+  if (r.value === 'calm' || r.value === 'kracht') {
+    if (r.value === 'calm') await miniCalmPlace(); else await miniResource();
     const c = await checkTarget(s);
     return Object.assign({ checked: true }, c);
   }
@@ -1004,32 +1111,19 @@ async function stronger(s, n) {
 }
 
 async function pauseMenu(s) {
-  const r = await ask({ text: T.pause, input: { type: 'choices', options: T.pauseOptions } });
+  const r = await ask({ text: T.pause, input: { type: 'choices', options: withResource(T.pauseOptions) } });
   if (r.value === 'close') return { close: 'close' };
   if (r.value === 'breathe') await miniBreathing();
   if (r.value === 'calm') await miniCalmPlace();
+  if (r.value === 'kracht') await miniResource();
   const go = await ask({ text: ['Ga terug naar waar je was, en laat komen wat komt.'], actions: [{ label: 'Afsluiten voor nu', value: 'close', kind: 'ghost' }, A.start('Verder')] });
   if (go.action === 'close') return { close: 'close' };
   return { instruction: pick(T.cont) };
 }
 
-async function ffWantPC(s) {
-  const r = await ask({
-    text: ['Het ergste beeld heeft zijn lading verloren.', 'Wil je nog een helpende gedachte versterken, voor als het zover is?'],
-    input: { type: 'choices', options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nee, verder' }] }
-  });
-  if (r.value !== 'yes') return false;
-  const c = await ask({
-    text: ['Wat wil je over jezelf geloven, als je aan {label} denkt?'], vars: { label: s.label },
-    input: { type: 'cognition', mode: 'pc', suggest: pairPC(s.nc), required: true }, actions: [A.next()]
-  });
-  s.pc = c.value;
-  return true;
-}
-
 async function askVoc(s) {
   const r = await ask({
-    text: ['Denk aan ' + (s.type === 'flashforward' ? 'wat er komt' : 'het voorval') + ', en zeg in gedachten: {pc}.', 'Hoe waar voelt dat nu? 1 is helemaal niet waar, 7 is helemaal waar.'],
+    text: ['Denk aan ' + (isFF(s) ? 'het ergste beeld' : 'het voorval') + ', en zeg in gedachten: {pc}.', 'Hoe waar voelt dat nu? 1 is helemaal niet waar, 7 is helemaal waar.'],
     vars: { pc: s.pc }, input: { type: 'scale', kind: 'voc', min: 1, max: 7, value: s.vocNow ?? 4 }, actions: [A.next()]
   });
   s.vocNow = r.value;
@@ -1037,7 +1131,7 @@ async function askVoc(s) {
 }
 
 async function choosePC(s) {
-  const c = await ask({ text: ['Welke woorden passen nu beter?'], input: { type: 'cognition', mode: 'pc', suggest: pairPC(s.nc), value: s.pc, required: true }, actions: [A.next()] });
+  const c = await ask({ text: ['Welke woorden passen nu beter?'], input: { type: 'cognition', mode: 'pc', suggest: suggestPC(s), suggestLabel: isFF(s) ? 'Past bijna altijd bij iets wat nog moet komen' : undefined, value: s.pc, required: true }, actions: [A.next()] });
   return c.value;
 }
 
@@ -1045,12 +1139,13 @@ async function choosePC(s) {
 async function install(s) {
   phase(4);
   Session.light(0.8, 0);
+  const fixed = isFF(s) && s.pc === FF_PC;
   const r = await ask({
-    text: [(s.type === 'flashforward' ? 'Nu versterken we de helpende gedachte.' : 'De spanning is gezakt. Nu versterken we de helpende gedachte.') +
-      ' De sets zijn nu kort: een paar seconden, op hetzelfde tempo als net.',
-      s.vocStart != null ? 'Eerder koos je: {pc}. Past die nog, of is er nu een betere zin?' : 'Je koos: {pc}. Past die?'],
+    text: [(isFF(s) ? 'Het ergste beeld heeft zijn lading verloren.' : 'De spanning is gezakt.') + ' Nu versterken we de helpende gedachte. De sets zijn nu kort: een paar seconden, op hetzelfde tempo als net.',
+      fixed ? 'De woorden zijn: {pc}. Ook als het moeilijk wordt. Passen ze, of zeg je het liever anders?'
+        : s.vocStart != null || s.continuedFrom || isFF(s) ? 'Eerder koos je: {pc}. Past die nog, of is er nu een betere zin?' : 'Je koos: {pc}. Past die?'],
     vars: { pc: s.pc },
-    input: { type: 'choices', options: [{ value: 'keep', label: 'Die past' }, { value: 'change', label: 'Ik kies andere woorden' }] }
+    input: { type: 'choices', options: [{ value: 'keep', label: fixed ? 'Ja, die passen' : 'Die past' }, { value: 'change', label: fixed ? 'Ik kies een eigen zin' : 'Ik kies andere woorden' }] }
   });
   if (r.value === 'change') s.pc = await choosePC(s);
   let voc = await askVoc(s);
@@ -1059,7 +1154,7 @@ async function install(s) {
   for (let n = 0; n < 8; n++) {
     /* Zit er iets dwars, dan is dat iets naars: dat verwerk je met een gewone, snelle set. Daarna weer langzaam. */
     if (block) await runSet(s, 'Richt je op wat er dwars zit. Laat komen wat komt.');
-    else await runSet(s, n === 0 ? tplPlain('Houd het voorval en de woorden ‘{pc}’ samen vast.', { pc: s.pc }) : pick(T.installCont), pcSet(s));
+    else await runSet(s, n === 0 ? tplPlain('Houd ' + (isFF(s) ? 'het beeld' : 'het voorval') + ' en de woorden ‘{pc}’ samen vast.', { pc: s.pc }) : pick(isFF(s) ? T.installFlash : T.installCont), pcSet(s));
     block = false;
     const a = await ask({
       text: ['Hoe waar voelen de woorden {pc} nu?'], vars: { pc: s.pc },
@@ -1110,11 +1205,10 @@ async function install(s) {
 async function bodyScan(s) {
   phase(5);
   Session.light(0.86, 0);
-  const what = s.type === 'flashforward' ? 'het ergste beeld' : 'het voorval';
   for (let round = 0; round < 5; round++) {
     const r = await ask({
       text: round === 0
-        ? ['Sluit je ogen, als dat prettig is.', s.pc ? 'Denk aan ' + what + ', en aan de woorden {pc}. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.' : 'Denk aan ' + what + '. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.', 'Voel je ergens nog spanning, druk of iets onprettigs?']
+        ? ['Sluit je ogen, als dat prettig is.', s.pc ? 'Denk aan het voorval, en aan de woorden {pc}. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.' : 'Denk aan het voorval. Ga met je aandacht door je hele lichaam, van je kruin tot je tenen.', 'Voel je ergens nog spanning, druk of iets onprettigs?']
         : ['Ga nog eens met je aandacht door je lichaam.', 'Voel je nog ergens spanning?'],
       vars: { pc: s.pc },
       input: { type: 'choices', options: [{ value: 'calm', label: 'Nee, het voelt rustig' }, { value: 'tension', label: 'Ja, nog ergens' }, { value: 'pleasant', label: 'Ik voel juist iets prettigs' }] }
@@ -1135,7 +1229,12 @@ async function bodyScan(s) {
   }
 }
 
-/* Toekomstbeeld (de derde stap van het standaardprotocol). */
+/* Toekomstfilm (de derde stap van het standaardprotocol). 1.8.0: eerst zonder licht of tonen, met je ogen dicht. Een set
+   komt er alleen als er spanning opkomt, precies op dat moment (protocol 2025, mental video check, p. 6). Zo merk je beter
+   waar de spanning zit, en wordt een fijn beeld niet onbedoeld vager. Tot slot één stilstaand beeld met 'Ik kan dit aan' en
+   één korte set. Het protocol gebruikt daar sets van ongeveer een halve minuut (p. 7); wij houden positieve sets kort. */
+const FILM_ROUNDS = 4;
+const STILL_WORDS = 'Ik kan dit aan';
 async function futureTemplate(s) {
   phase(6);
   const r = await ask({
@@ -1143,26 +1242,35 @@ async function futureTemplate(s) {
     input: { type: 'choices', options: [{ value: 'yes', label: 'Ja, graag' }, { value: 'no', label: 'Nee, afronden' }] }
   });
   if (r.value !== 'yes') return;
-  const intro = s.type === 'flashforward'
-    ? ['Stel je voor dat {label} goed verloopt, of in elk geval goed genoeg.', s.pc ? 'Zie jezelf rustig en stevig, met de woorden {pc}. Speel het af als een filmpje, van begin tot eind.' : 'Zie jezelf rustig en stevig. Speel het af als een filmpje, van begin tot eind.']
-    : ['Stel je voor dat je binnenkort weer in zo’n situatie komt, of die persoon weer tegenkomt.', s.pc ? 'Zie het voor je zoals je het zou willen, met de woorden {pc}. Speel het af als een filmpje, van begin tot eind.' : 'Zie het voor je zoals je het zou willen. Speel het af als een filmpje, van begin tot eind.'];
-  await ask({ text: intro.concat(['Druk op Start als je het filmpje voor je ziet.']), vars: { label: s.label, pc: s.pc }, actions: [A.start()] });
-  /* Het filmpje afspelen en versterken gaat langzaam; spanning die opkomt, verwerk je met een snelle set. */
-  for (let i = 0; i < 4; i++) {
-    await runSet(s, 'Speel het filmpje af.', slowSet(s, FUTURE_PASSES));
-    const f = await ask({ text: ['Hoe ging het filmpje?'], input: { type: 'choices', options: [{ value: 'good', label: 'Rustig, het ging goed' }, { value: 'tense', label: 'Er kwam spanning op' }] } });
-    if (f.value === 'good') {
-      if (i === 0) {
-        await ask({ text: ['Mooi. Nog één keer, om het te versterken.'], actions: [A.start()] });
-        await runSet(s, 'Speel het nog eens af.', slowSet(s, FUTURE_PASSES));
-      }
-      s.future = 'goed';
-      return;
+  const intro = isFF(s)
+    ? 'Stel je voor dat {label} goed verloopt, of in elk geval goed genoeg. Je bent er, en je doet wat je wilt doen.'
+    : 'Stel je voor dat je binnenkort weer in zo’n situatie komt, of die persoon weer tegenkomt. Je doet wat je zou willen doen.';
+  let ok = false;
+  for (let i = 0; i < FILM_ROUNDS && !ok; i++) {
+    const f = await ask({
+      text: i === 0
+        ? [intro, 'Doe je ogen dicht en speel het af als een filmpje, van begin tot eind. Sla niets over. Dit keer zonder licht en zonder tonen.', 'Merk je ergens spanning, open dan je ogen.']
+        : ['Doe je ogen weer dicht, en speel het filmpje opnieuw af. Begin bij het begin.', 'Merk je ergens spanning, open dan je ogen.'],
+      vars: { label: s.label },
+      input: { type: 'choices', options: [{ value: 'good', label: 'Het liep rustig tot het eind' }, { value: 'tense', label: 'Er kwam spanning op' }, { value: 'none', label: 'Er kwam geen filmpje' }] }
+    });
+    if (f.value === 'good') { ok = true; break; }
+    if (f.value === 'none') {
+      await ask({ text: ['Dat geeft niet. Niet iedereen ziet beelden voor zich. Vertel het jezelf dan in woorden: eerst dit, dan dat, tot het voorbij is.'], actions: [A.next()] });
+      continue;
     }
-    await ask({ text: ['Waar in het filmpje kwam de spanning op? Richt je op dat moment.', 'Druk op Start. Daarna speel je het filmpje opnieuw af.'], actions: [A.start()] });
+    await ask({ text: ['Zet het filmpje stil op dat moment. Wat is daar het spannendst?', 'Kijk ernaar, en druk op Start. Daarna speel je het filmpje opnieuw af.'], actions: [A.start()] });
     await runSet(s, 'Richt je op het moment met spanning.');
   }
-  s.future = 'deels';
+  s.future = ok ? 'goed' : 'deels';
+  saveDraft(s);
+  /* Een eigen helpende zin gaat ook hier voor. */
+  const words = isFF(s) && s.pc && s.pc !== FF_PC ? s.pc : STILL_WORDS;
+  await ask({
+    text: [ok ? 'Mooi.' : 'Er blijft nog wat spanning bij. Dat mag: een beetje hoort bij iets nieuws.', 'Kies nu één beeld uit het filmpje: jij, terwijl je het doet. Zet het stil, en zeg erbij: {words}.', 'Druk op Start voor één korte set.'],
+    vars: { words }, actions: [A.start()]
+  });
+  await runSet(s, tplPlain('‘{w}’', { w: words }), slowSet(s, FUTURE_PASSES));
 }
 
 /* 1.7.0: van verbeelding naar het echte leven. Het protocol sluit af met een kleine opdracht in het echt. Bij een
@@ -1218,9 +1326,12 @@ async function closeComplete(s) {
   Session.state.closing = s.sudEnd < 3;
   const lines = ['Bij de start was het een ' + s.sudStart + ', nu een ' + s.sudEnd + '.'];
   if (s.vocStart != null && s.vocEnd != null) lines.push('De helpende gedachte voelde eerst als een ' + s.vocStart + ' van 7, nu als een ' + s.vocEnd + '.');
+  if (s.ffBefore) lines.push('Je begon met iets waar je tegen opzag: ‘' + s.ffBefore + '’. Kijk de komende dagen hoe dat nu voelt. Zie je er nog tegen op, dan kun je dat beeld de volgende keer verwerken.');
   if (s.sudEnd >= 3) lines.push('Er is nog wat over. Dat is prima: een volgende keer kun je verder, ik vraag er dan naar.');
   await positiveClose(s, true);
-  await ask({ title: 'Afronden', text: lines.concat(T.aftercare), actions: [A.next()] });
+  /* 1.8.0: de momenten waarop Deining terugkijkt, kunnen ook in je agenda. */
+  const cal = await ask({ title: 'Afronden', text: lines.concat(T.aftercare), actions: [{ label: 'Seintje in mijn agenda', value: 'cal', kind: 'ghost' }, A.next()] });
+  if (cal.action === 'cal') { await Remind.sheet(Remind.moments(s)); await ask({ text: [T.aftercare[1]], actions: [A.next()] }); }
   const n = await ask({
     text: ['Wil je nog iets voor jezelf opschrijven? Het komt in je logboek, alleen op dit apparaat.'],
     input: { type: 'text', multiline: true, placeholder: 'bijv. wat je nu anders ziet' },

@@ -69,10 +69,10 @@ const barAt = (p) => p.evaluate(() => { const m = /scaleX\(([\d.]+)\)/.exec(docu
     await p.waitForSelector('.ex-grid');
     await wait(p, 600);
     const cards = await p.$$eval('.ex', (els) => els.map((e) => [e.dataset.calm, (e.querySelector('.ev') || {}).textContent]));
-    check(cards.length === 9, '9 rustoefeningen in het menu');
+    check(cards.length === 10, '10 rustoefeningen in het menu');
     const lab = Object.fromEntries(cards);
     check(lab.pmr === 'Goed onderzocht' && lab.zuchten === 'Enig onderzoek' && lab.vlinder === 'Weinig onderzoek' && lab.kracht === 'Weinig onderzoek', 'labels: spierontspanning goed, zuchten enig, vlinder en krachtbron weinig');
-    check((await p.locator('.ev-list details').count()) === 9, 'uitklaplijst met bron per oefening');
+    check((await p.locator('.ev-list details').count()) === 10, 'uitklaplijst met bron per oefening');
     await p.locator('.ev-list details[data-ev="zuchten"] summary').click();
     check(await p.locator('.ev-list details[data-ev="zuchten"] a', { hasText: 'Balban' }).isVisible(), 'bron Balban zichtbaar na uitklappen');
     await p.screenshot({ path: path.join(SHOTS, 'v14-menu.png'), fullPage: true });

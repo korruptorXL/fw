@@ -406,7 +406,8 @@ const Backup = {
       D.calmPlace = { place: this.str(c.place, 200), word: this.str(c.word, 80), feel: this.str(c.feel, 200), body: this.str(c.body, 200), scene: sc && sc.items.length ? sc : null, at: this.time(c.at) };
     }
     D.resources = (Array.isArray(d.resources) ? d.resources : []).filter(obj).slice(0, 20).map((r) => ({ type: this.str(r.type, 40), what: this.str(r.what, 300), at: this.time(r.at) }));
-    D.vaults = (Array.isArray(d.vaults) ? d.vaults : []).filter(obj).slice(0, 50).map((v) => ({ id: this.id(v.id) || uid(), at: this.time(v.at) || Date.now(), kind: this.of(v.kind, VAULT_KINDS.map((k) => k.id)) || 'fles', word: this.str(v.word, 200) }));
+    D.vaults = (Array.isArray(d.vaults) ? d.vaults : []).filter(obj).slice(0, 50).map((v) => ({ id: this.id(v.id) || uid(), at: this.time(v.at) || Date.now(), kind: this.of(v.kind, VAULT_KINDS.map((k) => k.id)) || 'fles', word: this.str(v.word, 200),
+      /* 1.8.0 */ sud: v.sud == null ? null : Math.round(this.num(v.sud, 0, 10) ?? 0), askAt: this.time(v.askAt), asks: Math.round(this.num(v.asks, 0, 99) || 0), src: this.of(v.src, ['nu', 'werkdag']) }));
     if (obj(d.settings)) D.settings = { calm: sanitize(d.settings.calm, PROFILE_DEFAULTS.calm), process: sanitize(d.settings.process, PROFILE_DEFAULTS.process), general: sanitize(d.settings.general, GENERAL_DEFAULTS) };
     if (obj(d.pcptsd) && this.time(d.pcptsd.at)) D.pcptsd = { at: this.time(d.pcptsd.at), exposure: !!d.pcptsd.exposure, score: Math.round(this.num(d.pcptsd.score, 0, 5) || 0) };
     D.watchSeen = this.list(d.watchSeen, 40, 300);

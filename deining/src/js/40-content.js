@@ -171,6 +171,7 @@ const T = {
   awayInstrSound: 'Ogen open. Luister naar de tonen, en blijf hier.',
   awayAdvice: 'Je voelde je vandaag een paar keer ver weg of verdoofd. Gebeurt dat vaker, ook buiten Deining, bespreek het dan met je huisarts of een therapeut, en verwerk niet verder in je eentje.',
 
+  installFlash: ['Houd het beeld en de woorden samen vast.', 'Voel de woorden, en volg het licht.', 'Laat de woorden steviger worden.'],
   installCont: ['Houd het voorval en de woorden samen vast.', 'Voel de woorden, en volg het licht.', 'Laat de woorden steviger worden.'],
 
   /* afronden */
@@ -212,13 +213,14 @@ const EXAMPLES = {
     { id: 't5', title: 'Je kind was vijf minuten zoek in de supermarkt en is goed teruggevonden', label: 'Mijn kind even kwijt in de supermarkt', image: 'het lege gangpad', nc: 'Ik heb iemand tekortgedaan' },
     { id: 't6', title: 'Een hond valt naar je uit tijdens het hardlopen, zonder te bijten', label: 'Hond die naar me uitviel tijdens het hardlopen', image: 'de hond die op me af sprong', nc: 'Ik ben niet veilig' }
   ],
+  /* 1.8.0: zonder negatieve gedachte: die ligt bij een flashforward vast (zie FF_NC). */
   flash: [
-    { id: 'f1', title: 'Het vervolggesprek met de cliënt die vorige keer boos werd', label: 'Vervolggesprek met de cliënt die boos werd', worst: 'de cliënt staat op en begint te schreeuwen', nc: 'Ik kan het niet aan' },
-    { id: 'f2', title: 'Je functioneringsgesprek', label: 'Mijn functioneringsgesprek', worst: 'mijn leidinggevende zegt dat ik niet goed genoeg ben', nc: 'Ik schiet tekort' },
-    { id: 'f3', title: 'Een toets voor je herregistratie', label: 'De toets voor mijn herregistratie', worst: 'ik zak en moet het iedereen vertellen', nc: 'Ik heb gefaald' },
-    { id: 'f4', title: 'Voor het eerst intervisie leiden', label: 'Voor het eerst intervisie leiden', worst: 'ik klap dicht en iedereen kijkt naar me', nc: 'Ik kan het niet aan' },
-    { id: 'f5', title: 'Een bloedafname of de tandarts', label: 'Bloedafname of tandartsbezoek', worst: 'ik word duizelig en val flauw', nc: 'Ik ben machteloos' },
-    { id: 'f6', title: 'Een familiefeest met iemand met wie het schuurt', label: 'Familiefeest met iemand met wie het schuurt', worst: 'er komt ruzie waar iedereen bij is', nc: 'Ik kan niet voor mezelf opkomen' }
+    { id: 'f1', title: 'Het vervolggesprek met de cliënt die vorige keer boos werd', label: 'Vervolggesprek met de cliënt die boos werd', worst: 'de cliënt staat op en begint te schreeuwen' },
+    { id: 'f2', title: 'Je functioneringsgesprek', label: 'Mijn functioneringsgesprek', worst: 'mijn leidinggevende zegt dat ik niet goed genoeg ben' },
+    { id: 'f3', title: 'Een toets voor je herregistratie', label: 'De toets voor mijn herregistratie', worst: 'ik zak en moet het iedereen vertellen' },
+    { id: 'f4', title: 'Voor het eerst intervisie leiden', label: 'Voor het eerst intervisie leiden', worst: 'ik klap dicht en iedereen kijkt naar me' },
+    { id: 'f5', title: 'Een bloedafname of de tandarts', label: 'Bloedafname of tandartsbezoek', worst: 'ik word duizelig en val flauw' },
+    { id: 'f6', title: 'Een familiefeest met iemand met wie het schuurt', label: 'Familiefeest met iemand met wie het schuurt', worst: 'er komt ruzie waar iedereen bij is' }
   ],
   therapist: [
     'Agressie waarbij je echt in gevaar was, zoals een bedreiging of een fysieke aanval',
@@ -261,6 +263,15 @@ const CRISIS_HTML =
   '<li>In België: bel <b>1813</b> of kijk op <a href="https://www.zelfmoord1813.be" target="_blank" rel="noopener">zelfmoord1813.be</a>.</li>' +
   '<li>Bij acuut gevaar: bel <b>112</b>.</li>' +
   '<li>Voor andere zorgen: je huisarts, of buiten kantoortijden de huisartsenpost.</li>' +
+  '</ul>';
+
+/* 1.8.0: als er echt gevaar dreigt, gaat hulp voor verwerken. */
+const SAFETY_HTML =
+  '<ul class="crisis-list">' +
+  '<li>In direct gevaar: bel <b>112</b>.</li>' +
+  '<li>Geweld of dreiging thuis, of door iemand die je kent: bel Veilig Thuis, gratis <b>0800-2000</b>. Dag en nacht bereikbaar.</li>' +
+  '<li>In België: bel <b>1712</b> bij vragen over geweld, of <b>112</b> bij direct gevaar.</li>' +
+  '<li>Bedreiging of stalking: doe aangifte of vraag advies bij de politie.</li>' +
   '</ul>';
 
 const PICTURES = {

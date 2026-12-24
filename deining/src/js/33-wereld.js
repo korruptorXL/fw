@@ -145,7 +145,7 @@ function placePalette(sc) {
 }
 /* Tekent de plek met de voet op de horizon, rechts van het midden. s = schaal (1 = ver weg),
    dark = 0..1 hoe donker het is (lichtjes gaan dan aan). */
-function paintPlace(g, x, y, s, sc, t, dark, ink) {
+function paintPlace(g, x, y, s, sc, t, dark, ink, season) {
   if (!sc) return;
   const items = sc.items;
   const has = (id) => items.includes(id);
@@ -153,6 +153,8 @@ function paintPlace(g, x, y, s, sc, t, dark, ink) {
   g.save();
   g.fillStyle = col; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
   const land = has('eiland') || has('duin') || has('vuurtoren') || has('huisje');
+  const roofs = []; // voor het seizoen: waar sneeuw kan liggen
+  let crown = null;
   const w = (has('duin') ? 46 : 30) + (has('huisje') ? 10 : 0) + (has('vuurtoren') ? 6 : 0);
   const bx = has('boot') && land ? x - 10 * s : x;
   if (land) {
@@ -180,6 +182,7 @@ function paintPlace(g, x, y, s, sc, t, dark, ink) {
     [[-6, 0.5], [-2, -2], [3, -1.5], [6, 1], [0, -3.2]].forEach(([dx, dy]) => {
       g.beginPath(); g.ellipse(tx + sway + dx * s * 0.8, ty - 12 * s + dy * s, 3.6 * s, 2.6 * s, 0, 0, Math.PI * 2); g.fill();
     });
+    crown = { x: tx + sway, y: ty - 12 * s };
     cx = tx + 8 * s;
   }
   if (has('huisje')) {
@@ -187,6 +190,7 @@ function paintPlace(g, x, y, s, sc, t, dark, ink) {
     g.beginPath();
     g.moveTo(hx - 5 * s, hy); g.lineTo(hx - 5 * s, hy - 5.5 * s); g.lineTo(hx, hy - 9 * s); g.lineTo(hx + 5 * s, hy - 5.5 * s); g.lineTo(hx + 5 * s, hy);
     g.closePath(); g.fill();
+    roofs.push([[hx - 5 * s, hy - 5.7 * s], [hx, hy - 9.2 * s], [hx + 5 * s, hy - 5.7 * s]]);
     if (dark > 0.05) {
       const fl = 0.85 + 0.15 * Math.sin(t * 2.3);
       g.fillStyle = 'rgba(255,206,140,' + (0.9 * dark * fl).toFixed(3) + ')';
@@ -201,6 +205,7 @@ function paintPlace(g, x, y, s, sc, t, dark, ink) {
     g.closePath(); g.fill();
     g.fillRect(lx - 2.3 * s, ly - 20 * s, 4.6 * s, 3 * s);
     g.beginPath(); g.moveTo(lx - 2.6 * s, ly - 20 * s); g.lineTo(lx, ly - 22.5 * s); g.lineTo(lx + 2.6 * s, ly - 20 * s); g.fill();
+    roofs.push([[lx - 2.4 * s, ly - 20.3 * s], [lx, ly - 22.7 * s], [lx + 2.4 * s, ly - 20.3 * s]]);
     /* Het licht draait: een zachte bundel die heen en weer zwaait, sterker als het donker is. */
     const lamp = 0.25 + 0.75 * dark;
     const ph = Math.sin(t * 0.9);
@@ -227,7 +232,9 @@ function paintPlace(g, x, y, s, sc, t, dark, ink) {
     g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
     if (dark > 0.05) { g.fillStyle = 'rgba(255,214,150,' + (0.85 * dark).toFixed(3) + ')'; g.beginPath(); g.arc(0, -14.5 * s, 0.9 * s, 0, Math.PI * 2); g.fill(); }
     g.restore();
+    roofs.push([[ox - 6.4 * s, oy - 2.3 * s], [ox - 1.4 * s, oy - 2.3 * s]]);
   }
+  paintSeason(g, { top, hw: land ? (w / 2) * s : 0, bx, crown, roofs }, s, season, t, dark);
   g.restore();
 }
 
@@ -239,6 +246,7 @@ const VAULT_KINDS = [
 ];
 const Vault = {
   all() { const v = Store.get('vaults', []); return Array.isArray(v) ? v : []; },
+  /* 1.8.0: sud (cijfer bij het neerleggen), askAt (wanneer het beginscherm ernaar vraagt), asks (hoe vaak al) en src. */
   add(o) { const v = this.all(); v.push(Object.assign({ id: uid(), at: Date.now() }, o)); Store.set('vaults', v); },
   take(id) { const v = this.all(), it = v.find((x) => x.id === id); Store.set('vaults', v.filter((x) => x.id !== id)); return it; }
 };

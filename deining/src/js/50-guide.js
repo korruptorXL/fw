@@ -256,7 +256,7 @@ const Guide = (() => {
   function interrupt(kind) {
     if (!pending) return false;
     const p = pending; pending = null;
-    if (kind === 'breathe' || kind === 'calmplace') keep();
+    if (kind === 'breathe' || kind === 'calmplace' || kind === 'resource') keep();
     st.token = null;
     Speech.stop();
     if (step && step.input && step.input.type === 'scale' && seaKind(step.input.kind)) Session.seaRevert();
@@ -665,6 +665,7 @@ async function ask(s) {
       if (!(e instanceof Signal)) throw e;
       if (e.kind === 'breathe') { await miniBreathing(); continue; }
       if (e.kind === 'calmplace') { await miniCalmPlace(); continue; }
+      if (e.kind === 'resource') { await miniResource(); continue; }
       if (e.kind === 'again') continue;
       throw e;
     }

@@ -126,9 +126,9 @@ const T = {
     await start(p); await until(p, 'Hoe storend');
     for (let i = 0; i < 9 && !/Waar wil je aan/.test(await msg(p)); i++) { const b = p.locator('.s-actions .btn', { hasText: 'Vorige' }); await tap(p, b); await p.waitForTimeout(40); }
     await C(p, 'tegen opzie');
-    await until(p, 'We gaan nu verwerken', [['negatieve gedachte', (q) => B(q, 'Overslaan')]]);
+    await until(p, 'We gaan nu verwerken');
     const d = await store(p, 'draft');
-    check(d.type === 'flashforward' && !d.pc && !d.nc && d.vocStart == null, 'oude gedachten: ' + d.nc + ' / ' + d.pc + ' / ' + d.vocStart);
+    check(d.type === 'flashforward' && !d.pc && d.nc === 'Ik ben machteloos' && d.vocStart == null /* 1.8.0: vaste gedachte bij een flashforward */, 'oude gedachten: ' + d.nc + ' / ' + d.pc + ' / ' + d.vocStart);
   }],
   7: ['nog één set is echt nog één set', async (open) => {
     const p = await open({});

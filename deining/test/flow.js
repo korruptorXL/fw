@@ -223,7 +223,7 @@ const fast = {
   await btn(m, 'Verder').click();
   await choice(m, 'Nee, ik ben er klaar voor').click();
   await choice(m, 'Ja, dat klopt').click();
-  await waitText(m, 'Hoe waar voelt dat nu');
+  await waitText(m, 'Waar in je lichaam voel je het nu'); // 1.8.0: de plek van nu, zonder de helpende gedachte
   await btn(m, 'Verder').click();
   await btn(m, 'Start').click();
   await waitSetDone(m);

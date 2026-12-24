@@ -68,10 +68,13 @@ async function barSet(p) {
     await C(p, 'Nee, ik ben er klaar voor');
     await C(p, 'Iets waar ik tegen opzie');
     await W(p, 'Waar zie je tegen op'); await p.fill('#g-text', 'het gesprek met mijn leidinggevende'); await B(p, 'Verder');
+    /* 1.8.0: twee vragen vooraf */
+    await W(p, 'Is er iets gebeurd waardoor'); await C(p, 'Nee, of ik weet niets');
+    await W(p, 'echte kans dat je gevaar loopt'); await C(p, 'Nee, het is vooral spannend');
     await W(p, 'Wat is het ergste'); await p.fill('#g-text', 'dat ik dichtklap'); await B(p, 'Verder');
     await W(p, 'wat zou daar dan het ergste aan zijn'); await B(p, 'Dit is het ergste');
     await W(p, 'Maak daar één beeld van'); await B(p, 'Verder');
-    await W(p, 'Welke negatieve gedachte'); await B(p, 'Overslaan');
+    await W(p, 'Ik ben machteloos'); await C(p, 'Ja, met deze zin verder');
     await W(p, 'Welke gevoelens'); await B(p, 'Verder');
     await W(p, 'Hoe storend'); await tick(p, 6); await B(p, 'Verder');
     await W(p, 'Waar voel je het'); await B(p, 'Verder');
@@ -83,9 +86,7 @@ async function barSet(p) {
     await C(p, 'Het wordt rustiger');
     await W(p, 'Hoe storend voelt het nu'); await tick(p, 0); await B(p, 'Verder');
     await W(p, 'neutraal'); await B(p, 'Verder');
-    await W(p, 'helpende gedachte versterken'); await C(p, 'Ja');
-    await W(p, 'Wat wil je over jezelf geloven'); await p.fill('#g-own', 'Ik kan het aan'); await B(p, 'Verder');
-    await W(p, 'De sets zijn nu kort'); await C(p, 'Die past');
+    await W(p, 'De sets zijn nu kort'); await C(p, 'Ja, die passen');
     await W(p, 'Hoe waar voelt dat nu'); await tick(p, 5); await B(p, 'Verder');
     const i1 = await fullSet(p);
     check(i1.total < 9 && Math.abs(i1.bar - 6) < 1 && /kort/.test(i1.meta), 'flashforward versterken: ' + i1.bar.toFixed(1) + ' s stimulatie, ' + i1.total.toFixed(1) + ' s van begin tot eind (was ruim 25 s)');
@@ -93,17 +94,12 @@ async function barSet(p) {
     await W(p, 'Een 7'); await B(p, 'Start');
     const i2 = await fullSet(p);
     check(i2.total < 9, 'laten landen: ' + i2.total.toFixed(1) + ' s van begin tot eind');
-    await C(p, 'Ik voel juist iets prettigs');
-    await W(p, 'Laten we dat versterken'); await B(p, 'Start');
-    const pl = await fullSet(p);
-    check(pl.total < 9 && Math.abs(pl.bar - 6) < 1, 'prettig gevoel in de lichaamsscan: ' + pl.bar.toFixed(1) + ' s stimulatie, ' + pl.total.toFixed(1) + ' s in totaal');
-    await C(p, 'Ja, graag');
-    await W(p, 'filmpje'); await B(p, 'Start');
+    /* 1.8.0: geen lichaamsscan bij een flashforward. Een prettig gevoel versterken staat in tempo.js. */
+    await W(p, 'oefenen met de toekomst'); await C(p, 'Ja, graag');
+    await W(p, 'zonder licht en zonder tonen'); await C(p, 'Het liep rustig tot het eind');
+    await W(p, 'Kies nu één beeld'); await B(p, 'Start');
     const f1 = await fullSet(p);
-    check(f1.total < 11 && Math.abs(f1.bar - 8) < 1, 'toekomstfilmpje: ' + f1.bar.toFixed(1) + ' s stimulatie, ' + f1.total.toFixed(1) + ' s in totaal');
-    await C(p, 'Rustig, het ging goed');
-    await W(p, 'Nog één keer'); await B(p, 'Start');
-    await fullSet(p);
+    check(f1.total < 11 && Math.abs(f1.bar - 8) < 1, 'stilstaand toekomstbeeld: ' + f1.bar.toFixed(1) + ' s stimulatie, ' + f1.total.toFixed(1) + ' s in totaal');
     await W(p, 'Wanneer is het zover'); await B(p, 'Overslaan');
     await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
     await W(p, 'meest positieve'); await B(p, 'Overslaan');
@@ -157,7 +153,7 @@ async function barSet(p) {
     /* vind een lichtje: zoek de warmste plek in het water */
     const spot = await p.evaluate(() => {
       const c = document.querySelector('#home-canvas'), g = c.getContext('2d'), dpr = c.width / c.getBoundingClientRect().width;
-      const y0 = Math.round(c.height * 0.63), d = g.getImageData(0, y0, c.width, c.height - y0).data;
+      const y0 = Math.round(c.height * (+c.dataset.horizon || 0.63)), d = g.getImageData(0, y0, c.width, c.height - y0).data;
       let best = null, bv = 0;
       for (let i = 0; i < d.length; i += 4) { const v = d[i] - d[i + 2]; if (v > bv && d[i] > 200) { bv = v; best = i / 4; } }
       if (best == null) return null;
@@ -175,9 +171,10 @@ async function barSet(p) {
     /* aanraken: kring in het water en een lichtje uit de lucht */
     const before = await p.evaluate(() => { const c = document.querySelector('#home-canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.length; });
     void before;
-    const wx = box.x + box.width * 0.3, wy = box.y + box.height * 0.72;
+    const hz = await p.evaluate(() => +document.querySelector('#home-canvas').dataset.horizon); // 1.8.0: bij eb ligt er zand onder de zee
+    const wx = box.x + box.width * 0.3, wy = box.y + box.height * hz + 30;
     await p.mouse.click(wx, wy);
-    await p.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.55);
+    await p.mouse.click(box.x + box.width * 0.55, box.y + box.height * hz * 0.87);
     await wait(p, 500);
     console.log('na klikken:', await p.evaluate(() => document.querySelector('#app').firstElementChild.className));
     await p.screenshot({ path: path.join(SHOTS, 'v15-thuis-' + name + '-kring.png') });
@@ -192,7 +189,7 @@ async function barSet(p) {
     const sky = await p.evaluate(() => document.querySelector('#home-canvas') && true);
     check(sky, name + ': lichtje uit de lucht valt in zee (zie schermafbeelding)');
     /* muisspoor */
-    for (let i = 0; i < 8; i++) await p.mouse.move(box.x + box.width * (0.2 + i * 0.08), box.y + box.height * 0.75, { steps: 3 });
+    for (let i = 0; i < 8; i++) await p.mouse.move(box.x + box.width * (0.2 + i * 0.08), box.y + box.height * hz + 42, { steps: 3 });
     await wait(p, 300);
     await p.screenshot({ path: path.join(SHOTS, 'v15-thuis-' + name + '-spoor.png') });
     await ctx.close();

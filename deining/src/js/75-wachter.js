@@ -54,7 +54,8 @@ const Watch = {
     const byNc = new Map();
     eventGroups(all.filter((e) => now - (e.startedAt || 0) < WATCH.ncDays * DAY)).forEach((g) => {
       const ncs = new Map();
-      g.items.forEach((e) => { if (normText(e.nc)) ncs.set(normText(e.nc), e.nc); });
+      /* 1.8.0: bij een flashforward ligt 'Ik ben machteloos' vast. Die zin zegt dus niets over een patroon. */
+      g.items.forEach((e) => { if (normText(e.nc) && !(e.type === 'flashforward' && normText(e.nc) === normText(FF_NC))) ncs.set(normText(e.nc), e.nc); });
       ncs.forEach((nc, k) => { const x = byNc.get(k) || { nc, n: 0, ids: [] }; x.n++; x.nc = nc; x.ids.push(...g.items.map((e) => e.id)); byNc.set(k, x); });
     });
     byNc.forEach((x, k) => {
@@ -148,7 +149,8 @@ function bindRealLife(root, d) {
     }
     if (b.dataset.rlGo != null) {
       if (!Store.get('accepted', null)) { App.go('disclaimer', { first: true }); return; }
-      runProtocol({ prefill: { prefilled: true, type: 'herinnering', label: d.e.label || '', nc: d.e.nc || '', pc: d.e.pc || '' } });
+      /* De vaste gedachten van een flashforward horen niet bij een herinnering: die kies je dan zelf. */
+      runProtocol({ prefill: { prefilled: true, type: 'herinnering', label: d.e.label || '', nc: d.e.nc && d.e.nc !== FF_NC ? d.e.nc : '', pc: d.e.pc && d.e.pc !== FF_PC ? d.e.pc : '' } });
       return;
     }
     const how = b.dataset.rl;

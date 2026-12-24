@@ -3,11 +3,11 @@
 Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderdelen:
 
 1. **Tot rust komen**: vrij ontspannen (met ademhalingsbegeleiding), vlinderknuffel, rustige plek, vier elementen, krachtbron aantikken, werkdag afsluiten, overprikkeld, cyclisch zuchten en spierontspanning. Bij elke oefening staat hoe goed die is onderzocht, met de bron.
-2. **Een klein voorval verwerken**: zelf-EMDR in de fasen van het standaardprotocol (check, voorbereiding, doelwit, verwerken, versterken, lichaamsscan, toekomstbeeld, afsluiting, terugblik), met een flashforward-variant voor iets waar je tegen opziet. Tussen de sets praat de begeleider met je.
+2. **Een klein voorval verwerken**: zelf-EMDR in de fasen van het standaardprotocol (check, voorbereiding, doelwit, verwerken, versterken, lichaamsscan, toekomstbeeld, afsluiting, terugblik), met een flashforward-variant voor iets waar je tegen opziet (vaste gedachten, geen lichaamsscan, filmpje zonder licht). Tussen de sets praat de begeleider met je.
 
 Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
 
-Huidige versie: **1.7.1**.
+Huidige versie: **1.8.0**.
 
 ## Wat staat waar
 
@@ -26,13 +26,17 @@ Huidige versie: **1.7.1**.
 | `src/js/32-band.js` | de zee bovenin de sessie, die meebeweegt met de spanning, met het bootje van de overtocht |
 | `src/js/34-dieren.js` | 1.7.0: dolfijnen en walvis in het slotbeeld, zeehond, vissen en zeilboot op het beginscherm, sterrenbeeld van sessies, het bootje |
 | `src/js/35-bls.js` | een set afspelen, beeld en geluid op één klok |
+| `src/js/36-kust.js` | 1.8.0: weer en seizoenen, eb en vloed met schrijven in het zand, het licht in de verte, en wanneer het beginscherm klinkt |
 | `src/js/38-outro.js` | afsluitmoment: zonsopgang na Afronden, nacht na zorgvuldig afsluiten |
 | `src/js/40-content.js` | teksten, lijsten, vragen, voorbeelden, crisisnummers |
 | `src/js/45-evidence.js` | bewijs-labels per oefening (goed onderzocht, enig onderzoek, weinig onderzoek) met bronnen |
 | `src/js/50-guide.js` | de begeleider: vragen, schalen, keuzes, voorlezen, zachte overgangen |
+| `src/js/55-kracht.js` | 1.8.0: je krachtbronnen kiezen en oproepen (tijdens het verwerken, bij vastlopen, bij Pauze en los) |
 | `src/js/60-calm.js` | onderdeel 1: tot rust komen |
 | `src/js/70-protocol.js` | onderdeel 2: EMDR en flashforward (verwerken en helpende gedachte op verwerktempo, toekomstbeeld en prettig gevoel langzaam) |
 | `src/js/75-wachter.js` | 1.7.0: patronen over sessies heen, vandaag al verwerkt, en de vraag hoe het in het echt ging |
+| `src/js/77-neerleggen.js` | 1.8.0: iets nu neerleggen en er later op terugkomen |
+| `src/js/78-seintje.js` | 1.8.0: agendabestand (.ics) met de momenten om terug te kijken, en een melding in de Mac-app |
 | `src/js/80-screens.js` | beginscherm, instellingen, logboek, hulp, uitleg, sessiescherm |
 | `src/js/82-overzicht.js` | 1.7.0: overzicht als pdf (eigen, kleine pdf-schrijver) en reservekopie |
 | `src/js/90-app.js` | opstarten |
@@ -70,6 +74,7 @@ node test/v13.js           # logboek met zeegezichtjes, lichtvlek, klanken, rust
 node test/v15.js           # flashforward: versterken en toekomstfilmpje kort; aanraakbare zee en lichtjes op het beginscherm
 node test/v16.js           # lucht, rustige plek, bergplaats, gamecontroller, lucht bij het verwerken
 node test/v17.js           # overzicht, reservekopie, wachter, wegdrijven, hele voorval, dieren, sterren, bootje (losse delen: ONLY=1,2)
+node test/v18.js           # 1.8.0: alle elf punten (losse delen: ONLY=1,2)
 node test/v171.js          # 1.7.1: per herstelde fout één proef (losse proeven: ONLY=1,2; andere build: DIST=<pad>)
 node test/v14.js           # extra taak, EMDR 2.0-sets, terugblik na dag en week, PC-PTSD-5, zuchten, spierontspanning, korte sets, labels
 node test/breath-audio.js  # ademtonen en stem
@@ -134,7 +139,7 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.7.1)
+## Mac-app bouwen (zoals versie 1.8.0)
 
 De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
 
@@ -148,22 +153,30 @@ cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm6
 python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
 cd mac
 npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.7.1 --build-version=18 \
+  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.8.0 --build-version=19 \
   --app-category-type=public.app-category.healthcare-fitness \
   --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
   --extra-resource=$PWD/voices --overwrite --out=$PWD/out
 cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.7.1.zip Deining.app "Lees mij.txt"
+cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.8.0.zip Deining.app "Lees mij.txt"
 ```
 
-Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.7.1 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.8.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
 
 Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
 
-De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/Lees mij.txt`).
+De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/Lees mij.txt`). macOS toont meldingen alleen van een ondertekende app. Zolang dat niet zo is, zet Deining bij een seintje een stip op het Dock-icoon.
 
 ## Versies
 
+- **1.8.0**: het voorstel van 23 december, alle elf punten.
+  - *Flashforward volgens het protocol voor volwassenen* (Ten Broeke, De Jongh & Hornsveld 2025): vooraf twee vragen (gebeurde er eerder iets waardoor je dit vreest, en is er echt gevaar; de tweede staat niet in het protocol en is een eigen veiligheidsvraag), vaste gedachten "Ik ben machteloos" en "Ik kan het aan", allebei te vervangen door een eigen zin, en geen lichaamsscan. De helpende gedachte wordt altijd versterkt, met de geloofwaardigheid gevraagd vlak voor het versterken. De toekomstfilm speel je af zonder licht of tonen; alleen bij spanning volgt een set. Tot slot één stilstaand beeld met "Ik kan dit aan".
+  - *Vervolgsessie*: vraagt hoe het beeld er nu uitziet en waar je het nu voelt, en begint niet opnieuw met de negatieve gedachte. De wachter telt de vaste flashforward-gedachte niet mee als patroon. Bewijstekst bij EMDR en flashforward bijgewerkt.
+  - *Nu neerleggen*: iets wegleggen op het beginscherm, met de vraag na drie dagen of het nog dwarszit (hooguit drie keer; eigen keuze, geen onderzochte waarde). Ook het kluisje van Werkdag afsluiten kun je zo bewaren.
+  - *Krachtbronnen* worden nu gebruikt: bij heftige momenten, bij vastlopen, via Pauze, en los als oefening van een minuut.
+  - *Seintje*: een agendabestand met de momenten om terug te kijken, zonder onderwerp erin. In de Mac-app ook een melding (standaard uit).
+  - *Beginscherm*: weer en seizoen (verzonnen uit de datum), eb en vloed met schrijven in het zand, 's avonds soms een licht dat je ritme terugtikt, en een schelp om te luisteren waar je bent (standaard stil). Niets hiervan hangt af van je cijfer, en alles wat beweegt gaat uit met Levende zee of bij minder beweging.
+  - *Hersteld*: de zee- en ruisgeluiden tikten zacht bij elke herhaling van de lus.
 - **1.7.1**: fouten hersteld, geen nieuwe functies. *Veiligheid*: vinkjes en antwoorden blijven staan als je tijdens een vraag pauzeert (ook bij de vragen vooraf); koos je alleen geluid, dan is ook de pauze zonder bewegend licht; na 65 minuten is nog één set echt nog één set; blijft er bij het versterken steeds iets naars opkomen, dan sluit de sessie zorgvuldig af. *Gegevens*: een halve sessie gaat niet meer verloren als je stopt tijdens het afronden ervan, en krijgt in het logboek de dag van toen; wat je uit de bergplaats haalt, gaat er pas uit als het verwerken begint; een plek waar iets naars bij opkomt, vervangt je rustige plek niet; een kopie terugzetten ruimt ook een halve sessie op; bij volle opslag blijft zichtbaar wat je net deed. *Verloop*: stoppen na het laatste cijfer telt als afgerond; tijdens het afsluiten begint het afsluiten niet opnieuw; van herinnering naar flashforward blijven geen oude gedachten hangen; de terugblik en de wachter kijken naar de laatste sessie en het laatst gegeven cijfer; een datum die al geweest is, wordt niet bewaard. *Sets*: pauzeren kan ook tijdens het aftellen; valt het geluid weg, dan loopt het licht door; het scherm blijft aan nadat je even weg was. Test: `test/v171.js`.
 - **1.7.0**: veiliger, completer en meer leven. *Verwerken*: na een set kun je kiezen dat je je ver weg, wazig of verdoofd voelt; dan eerst aarden en een kortere, lichtere set, de tweede keer het advies om af te sluiten, de derde keer sluit de app af. Na een 0 loop je het hele voorval langs en verwerk je ook andere nare momenten (hooguit drie per sessie). Bij een start op 2 maak je eerst het beeld scherper. De helpende gedachte versterk je op verwerktempo, maar kort (ongeveer 6 seconden); toekomstfilmpje en prettig gevoel blijven langzaam. Elke sessie sluit af met wat je het meest positieve over jezelf merkte. *Over sessies heen*: een kleine stap in het echt (of de datum bij een flashforward) waar de app later naar vraagt; een wachter die benoemt als een voorval na drie sessies niet zakt, als dezelfde gedachte bij drie voorvallen terugkomt of als je vaak verwerkt, zonder te blokkeren. *Meenemen en bewaren*: een overzicht als pdf voor huisarts of therapeut (je kiest zelf wat erin staat) en een reservekopie die je kunt samenvoegen of terugzetten. *Leven*: soms dolfijnen (na een rustoefening) of een walvis (na verwerken) in het slotbeeld, 's nachts alleen de adem van een walvis; een zeehond, vissen en een zeilboot op het beginscherm; je sessies als sterrenbeeld aan de nachthemel; een bootje dat bovenin meevaart met de stappen van de sessie. Of er een dier langskomt hangt nooit af van je spanningscijfer, want dan zou dat cijfer niet meer eerlijk zijn. In de artifact gaat bewaren via de `downloads`-mogelijkheid van claude.ai. Code: `src/js/34-dieren.js`, `75-wachter.js`, `82-overzicht.js`. Test: `test/v17.js`.
 - **1.6.0**: een wereld die meeleeft. De lucht op het beginscherm volgt de echte zon en maan waar je bent (benaderd uit de tijdzone, zonder locatie): vloeiend door schemering, gouden uur en blauw uur, in de winter met een lage zon, 's nachts met de maan in de echte fase. Je rustige plek kun je samenstellen (eilandje met boom, vuurtoren, strandhuisje, bootje, duin, in ochtend-, middag- of avondlicht); hij staat klein aan de horizon en tijdens de sets van de rustige plek vaar je ernaartoe. De bergplaats is een ritueel: kies een fles, kistje of kluis, geef het eventueel een woord en zie het in zee zakken; op het beginscherm kun je het later bovenhalen om te verwerken of weggooien. Voelen met een gamecontroller (Instellingen, Algemeen): de zware motor links en de lichte rechts trillen om en om op de maat. Bij verwerken kleurt de lucht van de set mee met je laatste spanningscijfer (grijzer bij een hoog cijfer, warmer bij een laag), zonder extra beweging. Code: `src/js/33-wereld.js`. Test: `test/v16.js`.

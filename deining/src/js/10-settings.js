@@ -24,7 +24,9 @@ const PROFILE_DEFAULTS = {
   }
 };
 
-const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true, pad: false, padStrength: 0.6, padSwap: false };
+const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true, pad: false, padStrength: 0.6, padSwap: false,
+  /* 1.8.0: geluid op het beginscherm, en een melding van de Mac-app als er iets klaarstaat. Allebei standaard uit. */
+  homeSound: false, notify: false };
 
 const PRESETS = {
   calm: [
