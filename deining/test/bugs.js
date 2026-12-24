@@ -86,11 +86,14 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await C(p, 'Iets waar ik tegen opzie');
     await W(p, 'Waar zie je tegen op');
     await p.locator('.chip[data-ex="f1"]').click(); await B(p, 'Verder');
+    /* 1.8.0: twee vragen vooraf */
+    await W(p, 'Is er iets gebeurd waardoor'); await C(p, 'Nee, of ik weet niets');
+    await W(p, 'echte kans dat je gevaar loopt'); await C(p, 'Nee, het is vooral spannend');
     await W(p, 'Wat is het ergste'); await p.fill('#g-text', 'de cliënt staat op en schreeuwt'); await B(p, 'Verder');
     await W(p, 'wat zou daar dan het ergste aan zijn'); await p.fill('#g-text', 'dan sta ik voor schut'); await B(p, 'Verder');
     await W(p, 'En wat zou daar dan weer'); await B(p, 'Dit is het ergste');
     await W(p, 'Het ergste is dus'); await p.fill('#g-text', 'iedereen kijkt naar mij'); await B(p, 'Verder');
-    await W(p, 'hoort bij dat beeld'); await p.locator('.cog-suggest .cog').click(); await B(p, 'Verder');
+    await W(p, 'Ik ben machteloos'); await C(p, 'Ja, met deze zin verder');
     await W(p, 'Welke gevoelens'); await chip(p, 'Angst'); await B(p, 'Verder');
     await W(p, 'Hoe storend'); await tick(p, 6); await B(p, 'Verder');
     await W(p, 'Waar voel je het'); await chip(p, 'Borst'); await B(p, 'Verder');
@@ -99,18 +102,15 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await stopSet(p); await C(p, 'Het wordt rustiger');
     await W(p, 'Hoe storend voelt het nu'); await tick(p, 0); await B(p, 'Verder');
     await W(p, 'neutraal'); await B(p, 'Verder');
-    await W(p, 'voor als het zover is'); await C(p, 'Ja');
-    await W(p, 'Wat wil je over jezelf geloven'); await p.locator('.cog-suggest .cog').click(); await B(p, 'Verder');
-    await W(p, 'Nu versterken we'); await C(p, 'Die past');
+    await W(p, 'Nu versterken we'); await C(p, 'Ja, die passen');
     await W(p, 'Hoe waar voelt dat nu'); await tick(p, 5); await B(p, 'Verder');
     await stopSet(p);
     await W(p, 'Hoe waar voelen de woorden'); await tick(p, 7); await B(p, 'Verder');
     await W(p, 'Een 7'); await B(p, 'Start'); await stopSet(p);
-    await C(p, 'Nee, het voelt rustig');
-    await C(p, 'Ja, graag');
-    await W(p, 'filmpje'); await B(p, 'Start'); await stopSet(p);
-    await C(p, 'Rustig, het ging goed');
-    await W(p, 'Nog één keer'); await B(p, 'Start'); await stopSet(p);
+    /* 1.8.0: geen lichaamsscan bij een flashforward; het filmpje zonder licht, dan één stilstaand beeld */
+    await W(p, 'oefenen met de toekomst'); await C(p, 'Ja, graag');
+    await W(p, 'zonder licht en zonder tonen'); await C(p, 'Het liep rustig tot het eind');
+    await W(p, 'Kies nu één beeld'); await B(p, 'Start'); await stopSet(p);
     await W(p, 'Wanneer is het zover'); await B(p, 'Overslaan'); // 1.7.0: de datum van een flashforward
     await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
     await W(p, 'meest positieve'); await B(p, 'Overslaan');
@@ -121,7 +121,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     check(j.type === 'flashforward' && j.status === 'afgerond', 'type/status ' + j.type + '/' + j.status);
     check(j.ff && j.ff.length === 2, 'ff chain ' + JSON.stringify(j.ff));
     check(j.vocStart === 5 && j.vocEnd === 7 && j.future === 'goed', 'voc/future ' + j.vocStart + '/' + j.vocEnd + '/' + j.future);
-    check(j.pc === 'Ik kan het aan' && j.nc === 'Ik kan het niet aan', 'nc/pc ' + j.nc + '/' + j.pc);
+    check(j.pc === 'Ik kan het aan' && j.nc === 'Ik ben machteloos', 'nc/pc ' + j.nc + '/' + j.pc);
     return 'sets=' + j.sets;
   });
 
@@ -245,7 +245,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await W(p, 'Hoeveel spanning voel je nu'); await B(p, 'Verder'); await B(p, 'Afronden');
     await p.waitForSelector('.ex-grid'); await B(p, 'Terug');
     // Krachtbron
-    await open('Krachtbron'); await C(p, 'Een moment van rust of geluk');
+    await open('Krachtbron aantikken'); await C(p, 'Een moment van rust of geluk');
     await W(p, 'Welk moment'); await B(p, 'Liever niet opschrijven');
     await W(p, 'zo levendig mogelijk'); await B(p, 'Start'); await stopSet(p);
     await C(p, 'Goed zo'); await C(p, 'Nee, het is goed zo'); await W(p, 'Tip'); await B(p, 'Afronden');
@@ -255,6 +255,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await W(p, 'Aankomen'); await B(p, 'Verder');
     await W(p, 'Wat draag je'); await chip(p, 'Werkdruk'); await B(p, 'Verder');
     await W(p, 'kluisje'); await B(p, 'Verder'); await C(p, 'Ja');
+    await W(p, 'kluisje voor je bewaar'); await B(p, 'Niet bewaren'); // 1.8.0
     await W(p, 'Wat ging er vandaag goed'); await p.fill('#g-text', 'een collega die hielp'); await B(p, 'Verder');
     await W(p, 'Haal dat moment'); await B(p, 'Start'); await stopSet(p);
     await W(p, 'Loslaten'); await B(p, 'Verder');

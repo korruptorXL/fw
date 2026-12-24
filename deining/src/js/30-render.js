@@ -345,17 +345,18 @@ class BlsRenderer {
     const g = bc.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const pal = this.palName === 'live' ? Sky.at() : this.palName === 'process' ? processPalette(this.sud) : (PALETTES[this.palName] || PALETTES.evening);
-    this.pal = pal;
+    const sky = this.coast && this.palName === 'live' ? this.coastPal(pal) : pal;
+    this.pal = sky;
     this.skyStamp = performance.now();
     this.layers = [];
     this.twinkle = [];
     const live = this.living && p.bg === 'sea';
     if (p.bg === 'sea') {
-      paintSky(g, W, H, this.horizon, pal);
-      if (!live) paintWaves(g, W, H, this.horizon, pal, 0, 1.01, 0, false);
-      paintHorizon(g, W, H, this.horizon, pal);
-      if (live) this.makeLayers(pal);
-      if (pal.stars) { const rnd = seeded(99); for (let i = 0; i < 9; i++) this.twinkle.push({ x: rnd() * W, y: rnd() * H * this.horizon * 0.8, ph: rnd() * 6.3, rate: 0.6 + rnd() * 0.9 }); }
+      paintSky(g, W, H, this.horizon, sky);
+      if (!live) paintWaves(g, W, H, this.horizon, sky, 0, 1.01, 0, false);
+      paintHorizon(g, W, H, this.horizon, sky);
+      if (live) this.makeLayers(sky);
+      if (sky.stars) { const rnd = seeded(99); for (let i = 0; i < 9; i++) this.twinkle.push({ x: rnd() * W, y: rnd() * H * this.horizon * 0.8, ph: rnd() * 6.3, rate: 0.6 + rnd() * 0.9 }); }
     } else {
       const [a, b] = SOLID_BG[p.bg] || SOLID_BG.night;
       const grd = g.createLinearGradient(0, 0, 0, H);
@@ -649,7 +650,7 @@ class BlsRenderer {
     }
     const dark = pal.alt != null ? clamp((6 - pal.alt) / 14, 0, 1) : pal.stars ? 1 : this.palName === 'evening' || this.palName === 'process' ? 0.45 : this.palName === 'golden' ? 0.3 : 0.1;
     const ink = pal.stars ? 'rgba(2,8,14,0.9)' : 'rgba(10,26,34,0.78)';
-    paintPlace(this.g, x, y0, s, this.place, t, dark, ink);
+    paintPlace(this.g, x, y0, s, this.place, t, dark, ink, this.coast ? this.season : null);
   }
   /* Af en toe een paar meeuwen als silhouet langs de horizon, ver weg en traag. */
   drawBirds(t) {
@@ -722,7 +723,16 @@ class BlsRenderer {
     g.drawImage(this.bgCanvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.time = t;
-    if (p.bg === 'sea') { this.drawSkyExtras(t); this.drawStars(t); this.drawLiving(t, breath); this.drawPlace(t); this.drawBirds(t); this.drawMotes(t); this.drawResidents(t); this.drawLanterns(t); this.drawTouches(t); }
+    if (p.bg === 'sea') {
+      const coast = !!this.coast;
+      this.drawSkyExtras(t); this.drawStars(t);
+      if (coast) this.drawBow(t);
+      this.drawLiving(t, breath); this.drawPlace(t); this.drawBirds(t);
+      if (coast) { this.drawFar(t); this.drawMist(t); this.drawSand(t); this.drawDrift(t); }
+      this.drawMotes(t); this.drawResidents(t); this.drawLanterns(t);
+      if (coast) this.drawFall(t);
+      this.drawTouches(t);
+    }
     if (this.cloudsOn && breath != null && p.mode !== 'none') this.drawClouds(t, breath);
     if (this.hush > 0.002) {
       g.globalAlpha = 1;

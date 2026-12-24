@@ -8,12 +8,17 @@ const Sound = (() => {
   function makeNoise(sec, isBrown) {
     const len = Math.floor(ctx.sampleRate * sec);
     const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    /* 1.8.0: het begin loopt over in het einde, anders tikt de lus elke paar tellen zacht. */
+    const fade = isBrown ? Math.floor(ctx.sampleRate * 0.4) : 0;
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
       let last = 0;
-      for (let i = 0; i < len; i++) {
+      for (let i = 0; i < len + fade; i++) {
         const w = Math.random() * 2 - 1;
-        if (isBrown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+        let v = w;
+        if (isBrown) { last = (last + 0.02 * w) / 1.02; v = last * 3.5; }
+        if (i < len) d[i] = v;
+        else { const k = (i - len) / fade; d[i - len] = d[i - len] * Math.sqrt(k) + v * Math.sqrt(1 - k); }
       }
     }
     return buf;
@@ -383,6 +388,96 @@ const Sound = (() => {
     hit(t, side, { soundOn: true, sound: 'tone', pitch: o.pitch || 392, length: 140, volume: o.volume ?? 55, stereo: o.stereo ?? 100 }, 'calm');
   }
 
+  /* 1.8.0: hoe het op het beginscherm klinkt. Twee zachte golven die om de beurt aanrollen, links en rechts, met wat wind.
+     info() vertelt om de seconde wat er te zien is: nacht, regen, een meeuw in beeld, krekels. */
+  let shore = null;
+  function startShore(info) {
+    stopShore(0.2);
+    if (!ctx) return;
+    const t = ctx.currentTime, g = ctx.createGain(), nodes = [];
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.55, t + 2.5);
+    g.connect(master);
+    const loop = (buf, at) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(t, at); nodes.push(s); return s; };
+    const lfo = (freq, depth, param, phase) => {
+      const o = ctx.createOscillator(), d = ctx.createGain();
+      o.frequency.value = freq; d.gain.value = depth; o.connect(d); d.connect(param); o.start(t + (phase || 0)); nodes.push(o);
+    };
+    [[-0.55, 0.083, 0], [0.55, 0.069, 3.4]].forEach(([pan, f, ph], i) => {
+      const pn = panNode(pan), sw = ctx.createGain(), low = biquad('highpass', 95), lp = biquad('lowpass', 640), hp = biquad('bandpass', 1900, 0.45), hiss = ctx.createGain();
+      sw.gain.value = 0.24; lfo(f, 0.19, sw.gain, ph);
+      hiss.gain.value = 0.021; lfo(f, 0.019, hiss.gain, ph + 0.8);
+      loop(brown, i * 1.7).connect(low); low.connect(lp); lp.connect(sw); sw.connect(pn);
+      loop(noise, i * 0.9).connect(hp); hp.connect(hiss); hiss.connect(pn);
+      pn.connect(g);
+    });
+    const wind = ctx.createGain(), wb = biquad('bandpass', 420, 0.8), wp = panNode(0.2);
+    wind.gain.value = 0.014; lfo(0.037, 0.01, wind.gain, 0); lfo(0.023, 130, wb.frequency, 2);
+    loop(noise, 0.4).connect(wb); wb.connect(wind); wind.connect(wp); wp.connect(g);
+    const rain = ctx.createGain(), rh = biquad('highpass', 1100), rl = biquad('lowpass', 6200);
+    rain.gain.value = 0; loop(noise, 1.1).connect(rh); rh.connect(rl); rl.connect(rain); rain.connect(g);
+    const s = shore = { g, nodes, rain, timer: 0, gullAt: t + 6 + Math.random() * 8, bellAt: t + 4 + Math.random() * 5, criAt: t + 3 };
+    const tick = () => {
+      if (shore !== s || ctx.state !== 'running') return;
+      const now = ctx.currentTime, i = info() || {};
+      s.rain.gain.setTargetAtTime(0.075 * (i.rain || 0), now, 1.5);
+      if (i.night < 0.5 && now > s.gullAt && !(i.rain > 0.2)) {
+        const seen = i.gull != null;
+        gull(now + 0.05, seen ? i.gull * 0.85 : Math.random() * 1.6 - 0.8, seen ? 1 : 0.55, g);
+        s.gullAt = now + (seen ? 7 + Math.random() * 5 : 22 + Math.random() * 30);
+      } else if (i.gull != null && s.gullAt - now > 6) s.gullAt = now + 1 + Math.random() * 3;
+      if (i.night >= 0.5 && now > s.bellAt) { bell(now + 0.05, -0.75, g); s.bellAt = now + 11 + Math.random() * 13; }
+      if (i.crickets && now > s.criAt) { crickets(now + 0.05, 0.72, g); s.criAt = now + 6 + Math.random() * 4; }
+    };
+    s.timer = setInterval(tick, 1000);
+    tick();
+  }
+  function stopShore(fade = 0.8) {
+    if (!shore || !ctx) return;
+    const s = shore, t = ctx.currentTime; shore = null;
+    clearInterval(s.timer);
+    try {
+      s.g.gain.cancelScheduledValues(t);
+      s.g.gain.setTargetAtTime(0, t, Math.max(0.02, fade / 4));
+      s.nodes.forEach((n) => { try { n.stop(t + fade + 0.3); } catch (e) { /* niets */ } });
+      setTimeout(() => { try { s.g.disconnect(); } catch (e) { /* niets */ } }, (fade + 0.6) * 1000);
+    } catch (e) { /* niets */ }
+  }
+  /* Een meeuw ver weg: een paar roepen die elk omhoog en weer omlaag gaan. */
+  function gull(t, pan, k, dest) {
+    const pn = panNode(clamp(pan, -1, 1)), far = biquad('lowpass', 2700), n = 2 + Math.floor(Math.random() * 3), f0 = 820 + Math.random() * 120;
+    far.connect(pn); pn.connect(dest);
+    let at = t;
+    for (let i = 0; i < n; i++) {
+      const dur = (i ? 0.26 : 0.42) + Math.random() * 0.08, g = ctx.createGain(), bp = biquad('bandpass', 1650, 1.1);
+      bp.connect(g); g.connect(far);
+      env(g, at, 0.12 * k * (1 - i * 0.14), 0.05, dur);
+      const o = osc('sawtooth', f0, at, dur, bp);
+      o.frequency.linearRampToValueAtTime(f0 * 1.5, at + dur * 0.28);
+      o.frequency.linearRampToValueAtTime(f0 * 0.95, at + dur);
+      at += dur + 0.12 + Math.random() * 0.1;
+    }
+  }
+  /* Een belboei: een of twee zachte slagen, zoals de deining hem laat luiden. */
+  function bell(t, pan, dest) {
+    const pn = panNode(pan), far = biquad('lowpass', 2400);
+    far.connect(pn); pn.connect(dest);
+    const hits = Math.random() < 0.6 ? [0, 0.8 + Math.random() * 0.6] : [0];
+    hits.forEach((d, i) => [[1, 1, 3.2], [2.01, 0.45, 2.2], [2.76, 0.3, 1.6], [4.07, 0.12, 0.9]].forEach(([m, a, dec]) => {
+      const g = ctx.createGain(); g.connect(far); env(g, t + d, 0.085 * a * (i ? 0.6 : 1), 0.006, dec); osc('sine', 466 * m, t + d, dec, g);
+    }));
+  }
+  /* Krekels in het gras bij je plek: groepjes van drie hoge tikjes. */
+  function crickets(t, pan, dest) {
+    const pn = panNode(pan); pn.connect(dest);
+    let at = t;
+    const n = 5 + Math.floor(Math.random() * 5), f = 4100 + Math.random() * 300;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 3; j++) { const g = ctx.createGain(); g.connect(pn); env(g, at + j * 0.036, 0.03, 0.007, 0.02); osc('sine', f, at + j * 0.036, 0.03, g); }
+      at += 0.52 + Math.random() * 0.12;
+    }
+  }
+
   function cancelAll() {
     live.forEach((n) => { try { n.stop(); } catch (e) { /* niets */ } });
     live.clear();
@@ -398,5 +493,5 @@ const Sound = (() => {
     return true;
   }
 
-  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, splash, blow, glide, count, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, cancelAll, testLR };
+  return { ensure, unlock, now, running, hit, swash, ui, breathCue, closing, splash, blow, glide, count, startSweep, setSweepPan, setSweepOn, stopSweep, startAmbient, setAmbientLevel, setAmbientSwell, stopAmbient, startShore, stopShore, cancelAll, testLR };
 })();

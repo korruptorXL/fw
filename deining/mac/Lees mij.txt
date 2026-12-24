@@ -1,4 +1,4 @@
-Deining voor Mac, versie 1.7.1 (Apple Silicon, macOS 13 of nieuwer)
+Deining voor Mac, versie 1.8.0 (Apple Silicon, macOS 13 of nieuwer)
 
 INSTALLEREN
 1. Pak het zip-bestand uit (dubbelklik).
@@ -45,6 +45,23 @@ DE ZEE BOVENIN
 
 - Het bootje bovenin vaart mee met de stappen van je sessie. Soms zie je bij
   het afronden dolfijnen of een walvis. Dat hangt nooit af van je cijfer.
+
+HET BEGINSCHERM
+- Soms is er mist, een bui of een regenboog. Dat weer is verzonnen uit de
+  datum. Je eigen plek aan de horizon laat het seizoen zien.
+- Bij eb ligt er zand onder de zee. Schrijf erin met de muis. De golven vegen
+  het weg, en het wordt nergens bewaard.
+- 's Avonds staat er soms een licht in de verte. Klik een ritme in de lucht en
+  het antwoordt.
+- Klik op Luister om te horen waar je bent. Standaard is het stil.
+
+NEERLEGGEN EN SEINTJES
+- Zit je iets dwars en heb je nu geen tijd? Kies op het beginscherm voor nu
+  neerleggen. Deining vraagt er na drie dagen naar.
+- De momenten om terug te kijken kun je in je agenda zetten.
+- Bij Instellingen > Algemeen > Seintje kun je een melding aanzetten. macOS
+  toont meldingen alleen van ondertekende apps, en dat is Deining nog niet.
+  Je ziet dan een stip op het Dock-icoon.
 
 OVERZICHT EN RESERVEKOPIE
 - In het logboek maak je een overzicht als pdf, voor je huisarts of therapeut.

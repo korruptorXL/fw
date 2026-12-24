@@ -119,15 +119,21 @@ async function measureFull(p) {
   check(full.total < 9 && full.total > 5 && /kort/.test(full.meta) && !/langzaam/.test(full.meta), 'laten landen, hele set van Start tot dicht: ' + full.total.toFixed(1) + ' s (verwacht 6 tot 9 s, zonder aftellen)');
 
   /* Lichaam en toekomstbeeld */
-  await C(p, 'Nee, het voelt rustig');
+  await C(p, 'Ik voel juist iets prettigs');
+  await W(p, 'Laten we dat versterken'); await B(p, 'Start');
+  const pl = await measureFull(p);
+  check(pl.total < 9 && /kort, langzaam/.test(pl.meta), 'prettig gevoel in de lichaamsscan, hele set: ' + pl.total.toFixed(1) + ' s');
   await C(p, 'Ja, graag');
-  await W(p, 'filmpje'); await B(p, 'Start');
-  expectSet('toekomstbeeld afspelen', await measure(p), 'film');
+  /* 1.8.0: het filmpje zelf gaat zonder licht; alleen spanning krijgt een set, en tot slot één stilstaand beeld */
+  await W(p, 'zonder licht en zonder tonen');
+  await wait(p, 1500);
+  check(!(await p.evaluate(() => document.querySelector('#bls').classList.contains('on'))), 'toekomstfilmpje: geen set');
   await C(p, 'Er kwam spanning op');
-  await W(p, 'Waar in het filmpje'); await B(p, 'Start');
-  expectSet('spanning in het toekomstbeeld (verwerken)', await measure(p), false);
-  expectSet('toekomstbeeld opnieuw afspelen', await measure(p), 'film');
-  await C(p, 'Rustig, het ging goed');
+  await W(p, 'Zet het filmpje stil'); await B(p, 'Start');
+  expectSet('spanning in het toekomstfilmpje (verwerken)', await measure(p), false);
+  await W(p, 'speel het filmpje opnieuw af'); await C(p, 'Het liep rustig tot het eind');
+  await W(p, 'Kies nu één beeld'); await B(p, 'Start');
+  expectSet('stilstaand toekomstbeeld', await measure(p), 'film');
   await W(p, 'kleine stap'); await B(p, 'Overslaan');
   await W(p, 'Knap gedaan'); await tick(p, 0); await B(p, 'Verder');
   await W(p, 'meest positieve'); await B(p, 'Overslaan');

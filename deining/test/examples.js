@@ -74,6 +74,9 @@ const seed = {
   await m.locator('.chip[data-ex="f2"]').click();
   console.log('flash label:', await m.inputValue('#g-text'));
   await btn(m, 'Verder').click();
+  /* 1.8.0: twee vragen vooraf */
+  await waitText(m, 'Is er iets gebeurd waardoor'); await m.waitForTimeout(500); await m.locator('.choice', { hasText: 'Nee, of ik weet niets' }).click();
+  await waitText(m, 'echte kans dat je gevaar loopt'); await m.waitForTimeout(500); await m.locator('.choice', { hasText: 'Nee, het is vooral spannend' }).click();
   await waitText(m, 'Wat is het ergste');
   console.log('worst placeholder:', await m.getAttribute('#g-text', 'placeholder'));
   await m.click('#s-close');

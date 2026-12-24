@@ -44,6 +44,13 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 /* beginscherm */
 .home-scene{position:relative;height:clamp(300px,44vh,470px);overflow:hidden}
 .home-scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* 1.8.0: bij eb is er onder de zee een strook strand */
+.home-scene.eb{height:calc(clamp(300px,44vh,470px) + var(--zand,0px))}
+.home-scene.eb::after{height:78px}
+.sand-pad{position:absolute;left:0;right:0;z-index:1;cursor:crosshair;touch-action:none}
+.tool.shell svg{color:inherit;transition:color .3s}
+.tool.shell[aria-pressed=true]{background:rgba(255,215,166,.16);border-color:rgba(255,215,166,.5)}
+.tool.shell[aria-pressed=true] svg{color:var(--warm)}
 .home-scene{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .sea-tip{position:absolute;z-index:3;transform:translate(-50%,6px);width:max-content;max-width:min(360px,84vw);margin:0;padding:8px 12px;border-radius:12px;background:rgba(8,26,32,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#f3efe6;font-size:.86rem;line-height:1.35;text-align:center;opacity:0;pointer-events:none;transition:opacity .5s ease,transform .5s ease}
 .sea-tip.on{opacity:1;transform:translate(-50%,0)}
@@ -199,10 +206,10 @@ q.own{quotes:"\2018" "\2019";color:var(--warm)}
 .choice:active{transform:scale(.995)}
 .c-h{font-size:14px;font-weight:400;color:var(--ink3)}
 .f-label{display:block;font-size:15px;font-weight:600;color:var(--ink2);margin-top:4px}
-input[type=text],input[type=date],textarea,select{width:100%;font:17px/1.4 var(--sans);color:var(--ink);background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:13px 16px;min-height:52px}
+input[type=text],input[type=date],input[type=time],textarea,select{width:100%;font:17px/1.4 var(--sans);color:var(--ink);background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:13px 16px;min-height:52px}
 textarea{resize:vertical;min-height:96px}
 input[type=text]::placeholder,textarea::placeholder{color:#7f9e9a}
-input[type=text]:focus,input[type=date]:focus,textarea:focus,select:focus{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px rgba(143,224,198,.18)}
+input[type=text]:focus,input[type=date]:focus,input[type=time]:focus,textarea:focus,select:focus{outline:none;border-color:var(--sea);box-shadow:0 0 0 3px rgba(143,224,198,.18)}
 .chips,.cogs{display:flex;flex-wrap:wrap;gap:8px}
 .chip,.cog{min-height:44px;padding:9px 16px;border-radius:999px;border:1px solid var(--line2);background:transparent;font-size:16px;text-align:left;transition:background .15s,border-color .15s}
 .chip:hover,.cog:hover{border-color:var(--sea)}
@@ -383,10 +390,11 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   .modules{grid-template-columns:minmax(0,1fr);margin-top:-56px}
   .module{min-height:0}
   .home-scene{height:clamp(300px,42vh,380px)}
-  .home-tools{justify-content:flex-start}
+  .home-scene.eb{height:calc(clamp(300px,42vh,380px) + var(--zand,0px))}
+  .home-scene.eb::after{height:62px}
   .tool span{display:none}
   .tool{padding:0;width:44px;justify-content:center}
-  .home-tools{flex-wrap:nowrap;flex:none}
+  .home-tools{flex:none;width:148px;justify-content:flex-end}
   .home-head{flex-direction:row}
   .brand p{max-width:18ch}
   .criteria{grid-template-columns:minmax(0,1fr)}
@@ -480,7 +488,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .kit-pv{display:block;width:100%;height:120px;border-radius:14px}
 .kit .f-label{margin:4px 0 0}
 /* 1.7.0: wachter, terugblik op het echte moment, overzicht en reservekopie */
-input[type=date]{max-width:260px;color-scheme:dark}
+input[type=date],input[type=time]{max-width:260px;color-scheme:dark}
 .fu.watch{background:rgba(143,224,198,.06);border-color:rgba(143,224,198,.2)}
 .journal .fu.watch{margin:0 0 14px}
 .fu .fu-row{align-items:center}
@@ -519,3 +527,16 @@ input[type=date]{max-width:260px;color-scheme:dark}
 .ov-ax{fill:#4c636a;stroke:none;font:500 9px var(--sans)}
 .bk{margin-bottom:4px}
 @media (max-width:860px){.ov-grid-2{grid-template-columns:minmax(0,1fr)}.ov-paper{max-height:none}}
+/* 1.8.0: nu neerleggen, en de momenten voor je agenda */
+.park-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin-top:14px;padding:14px 18px;border-radius:18px;border:1px dashed rgba(160,214,196,.34);background:rgba(160,214,196,.05);text-align:left;line-height:1.4}
+.park-btn b{font-weight:600}
+.park-btn span{font-size:15px;color:var(--ink2)}
+.park-btn:hover{border-color:var(--sea)}
+.fu.park{margin-top:14px;background:rgba(160,214,196,.06);border-color:rgba(160,214,196,.2)}
+.fu.park .f-label{margin:0 0 6px}
+.fu.park input[type=text]{margin-bottom:12px}
+.fu.park .v-sea{margin:8px 0 10px}
+.fu .ticks button[aria-pressed=true]{background:var(--warm);border-color:var(--warm);color:#14313a;font-weight:600}
+.rm-list{margin:4px 0 14px}
+.sheet-card .rm-list small{display:block}
+.sheet-card input[type=time]{margin-bottom:14px}

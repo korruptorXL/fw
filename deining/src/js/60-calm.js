@@ -12,6 +12,7 @@ const EX_ICON = {
   werkdag: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><circle cx="15" cy="12" r="1.4"/><path d="M15 13.4V15"/></svg>',
   zuchten: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9c2.5-3 5.5-3 8 0"/><path d="M8 7c1.5-1.4 3-1.4 4 0"/><path d="M12 9c2 3 5 4 8 3"/><path d="M4 16h16"/></svg>',
   pmr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20v-6l-2-3 2-4h3l1 3"/><path d="M17 20v-6l2-3-2-4h-3l-1 3"/><circle cx="12" cy="4" r="1.6"/></svg>',
+  oproep: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.7 4.3 4.6.6-3.5 3 1.1 4.6L12 14.2l-3.9 2.3 1.1-4.6-3.5-3 4.6-.6z"/><path d="M5 20h14"/></svg>',
   prikkels: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11c3 4 15 4 18 0"/><path d="M6 13.6 4.6 16M10 14.8l-.6 2.6M14 14.8l.6 2.6M18 13.6l1.4 2.4"/></svg>'
 };
 
@@ -21,6 +22,7 @@ const CALM = [
   { id: 'plek', name: 'Rustige plek', desc: 'Maak in gedachten een plek waar je tot rust komt, met een eigen sleutelwoord.', mins: '5 minuten', run: exPlek },
   { id: 'elementen', name: 'Vier elementen', desc: 'Aarde, lucht, water, vuur: in vier stappen terug naar het hier en nu.', mins: '3 minuten', run: exElementen },
   { id: 'kracht', name: 'Krachtbron aantikken', desc: 'Versterk een herinnering aan steun, kracht of rust met korte, langzame sets.', mins: '5 minuten', run: exKracht },
+  { id: 'oproep', name: 'Krachtbron oproepen', desc: 'Haal in een minuut een krachtbron voor je die je al hebt. Bijvoorbeeld vlak voor een lastig gesprek.', mins: '1 minuut', run: exOproep },
   { id: 'werkdag', name: 'Werkdag afsluiten', desc: 'Berg op wat je meedraagt, neem mee wat goed ging, en laat je werk achter.', mins: '6 minuten', run: exWerkdag },
   { id: 'prikkels', name: 'Overprikkeld', desc: 'Geen beeld, alleen zachte tonen en een lange uitademing. Zo min mogelijk prikkels.', mins: '3 minuten', run: exPrikkels },
   { id: 'zuchten', name: 'Cyclisch zuchten', desc: 'Twee keer inademen, dan lang uitademen. De toon en het licht glijden mee, van links naar rechts.', mins: '5 minuten', run: exZuchten },
@@ -73,11 +75,12 @@ async function runCalm(id) {
     if (!(e instanceof Signal)) console.error(e);
   }
   if (finished) {
-    /* Bij Overprikkeld geen slotbeeld, dus ook geen dier. */
-    const animal = ex.id === 'prikkels' ? null : OutroAnimal.pick('rust', false);
+    /* Bij Overprikkeld geen slotbeeld, dus ook geen dier. Bij een krachtbron oproepen ook niet: je moet door. */
+    const plain = ex.id === 'prikkels' || ex.id === 'oproep';
+    const animal = plain ? null : OutroAnimal.pick('rust', false);
     Journal.add({ id: uid(), kind: 'rust', animal: animal || undefined, ex: ex.id, name: ex.name, before: ctx.before, after: ctx.after, note: ctx.note || '', startedAt: ctx.startedAt, endedAt: Date.now() });
     /* Een rustig slotbeeld, behalve bij Overprikkeld: daar juist zo min mogelijk prikkels. */
-    if (ex.id !== 'prikkels') {
+    if (!plain) {
       try { await Outro.play({ mode: 'sunrise', line: outroLine('calm', ctx.before, ctx.after), storm: seaStorm(), animal }); } catch (e) { console.error(e); }
     }
   }
@@ -323,6 +326,8 @@ async function exWerkdag(ctx) {
   if (k.value === 'stuck') {
     await ask({ text: ['Dat is ook goed. Geef het voor nu een plekje, bijvoorbeeld op een briefje voor morgen.', 'Blijft het je bezighouden, dan kun je het later verwerken bij Een klein voorval verwerken.'], actions: [A.next()] });
   }
+  /* 1.8.0: het kluisje mag ook de bergplaats in; dan vraagt het beginscherm er later naar. */
+  if (items || k.value === 'stuck') await keepLocker(cap(items));
   const g = await ask({
     title: 'Wat je wel meeneemt',
     text: ['Wat ging er vandaag goed? Iets kleins is genoeg: een dankbare blik, een collega die hielp, iets wat je goed deed.'],

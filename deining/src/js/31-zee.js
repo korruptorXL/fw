@@ -63,7 +63,7 @@ function paintLantern(g, x, y, s, a, fl, big, night, t) {
 Object.assign(BlsRenderer.prototype, {
   seaY0() { return this.H * this.horizon; },
   /* Onderkant van het zichtbare water (op het beginscherm schuiven de kaarten over de zee heen). */
-  waterBottom() { return clamp(this.visBottom || this.H, this.seaY0() + 30, this.H); },
+  waterBottom() { return clamp((this.visBottom || this.H) - (this.sandH || 0), this.seaY0() + 30, this.H); },
   /* Aanraking: kring in het water, of een lichtje dat uit de lucht in zee valt. strength 0..1. */
   touch(x, y, strength = 1) {
     const t = this.time || 0, y0 = this.seaY0();
@@ -177,9 +177,12 @@ Object.assign(BlsRenderer.prototype, {
 function bindSea(scene, pv) {
   const r = pv && pv.renderer;
   if (!scene || !r || !livingOn()) return;
+  /* 1.8.0: weer, zand en het licht in de verte (36-kust.js) */
+  const fit = bindCoast(scene, r), farTap = farListener(r);
   const band = () => {
     const m = $('.modules'), cb = r.c.getBoundingClientRect();
     r.visBottom = m ? m.getBoundingClientRect().top - cb.top - 4 : null;
+    fit();
     if (hint) hint.style.top = Math.max(8, r.seaY0() - 34) + 'px';
     /* Sterren niet achter de titel en de knoppen. */
     r.starAvoid = $$('.brand h1, .brand p, .brand .powered, .home-tools', scene).map((el) => { const q = document.createRange(); q.selectNodeContents(el); const b = q.getBoundingClientRect(); return [b.left - cb.left - 8, b.top - cb.top - 6, b.right - cb.left + 8, b.bottom - cb.top + 6]; });
@@ -195,11 +198,12 @@ function bindSea(scene, pv) {
   scene.appendChild(tip);
   let tipTimer = 0;
   const shown = Store.get('seaHint', 0);
-  if (shown < 3) {
-    Store.set('seaHint', shown + 1);
+  const extra = shown < 3 ? '' : coastHint(r);
+  if (shown < 3 || extra) {
+    if (!extra) Store.set('seaHint', shown + 1);
     const h = hint = document.createElement('p');
     h.className = 'sea-hint';
-    h.textContent = list.length ? 'Raak het water aan. De lichtjes zijn wat je de afgelopen weken deed.' : 'Raak het water aan.';
+    h.textContent = extra || (list.length ? 'Raak het water aan. De lichtjes zijn wat je de afgelopen weken deed.' : 'Raak het water aan.');
     scene.appendChild(h);
     setTimeout(() => h.classList.add('gone'), 6000);
   }
@@ -237,11 +241,12 @@ function bindSea(scene, pv) {
     const star = y < r.seaY0() ? r.starAt(x, y) : null;
     if (star) { say(starText(star), star.s.x, star.low + 12); return; }
     const kind = r.touch(x, y, 1);
-    plink(x, kind);
+    /* Staat er een licht in de verte, dan is een tik in de lucht het begin van een ritme. */
+    if (kind === 'sky' && r.far) farTap(x); else plink(x, kind);
   });
   let last = null;
   scene.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || e.target.closest('button, a, nav')) return;
+    if (e.pointerType !== 'mouse' || e.target.closest('button, a, nav, .sand-pad')) return;
     const [x, y] = local(e);
     if (y < r.seaY0() + 6) return;
     const t = r.time || 0;

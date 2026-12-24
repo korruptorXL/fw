@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('deiningNative', {
   translucent: !!ipcRenderer.sendSync('deining:translucent'),
   // snelstart vanuit de menubalk of het Dock: { calm: 'vrij' } of { view: 'journal' }
   onGo: (cb) => ipcRenderer.on('deining:go', (_e, where) => cb(where && typeof where === 'object' ? { calm: where.calm ? String(where.calm) : undefined, view: where.view ? String(where.view) : undefined } : null)),
+  // melding dat er iets klaarstaat om op terug te kijken (de tekst staat vast in de app)
+  notify: () => ipcRenderer.send('deining:notify'),
   // natuurlijke stemmen: geeft { sampleRate, samples } terug, of null als het niet lukt
   tts: {
     voices: ['pim', 'nathalie'],

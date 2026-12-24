@@ -1,6 +1,6 @@
 // Deining als Mac-app: één venster met de web-app, Nederlandse menu's,
 // externe links in de browser, en het scherm aan tijdens oefeningen.
-const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, powerSaveBlocker, nativeTheme, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, powerSaveBlocker, nativeTheme, utilityProcess, Notification } = require('electron');
 const path = require('path');
 
 app.setName('Deining');
@@ -44,6 +44,7 @@ function createWindow() {
     }
   });
   win.once('ready-to-show', () => win.show());
+  win.on('focus', () => badge(''));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (external(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -98,6 +99,22 @@ ipcMain.on('deining:wake', (_e, on) => {
   } else stopBlocker();
 });
 
+/* 1.8.0: een seintje dat er iets klaarstaat om op terug te kijken. De tekst staat vast en zegt nooit waar het over ging.
+   macOS toont alleen meldingen van ondertekende apps (UNNotification); lukt het niet, dan blijft het bolletje op het
+   Dock-icoon over. */
+let note = null;
+function badge(text) { if (app.dock) app.dock.setBadge(text); }
+ipcMain.on('deining:notify', () => {
+  badge('1');
+  try {
+    if (!Notification.isSupported()) return;
+    note = new Notification({ title: 'Deining', body: 'Even terugkijken', silent: true });
+    note.on('click', () => { note = null; goTo({ view: 'home' }); });
+    note.on('failed', () => { note = null; });
+    note.show();
+  } catch (err) { /* alleen het bolletje */ }
+});
+
 /* Snelstart: vanuit de menubalk en het Dock meteen een oefening of het logboek. */
 const QUICK = [
   { label: 'Vrij ontspannen', go: { calm: 'vrij' } },
@@ -106,6 +123,7 @@ const QUICK = [
   { label: 'Cyclisch zuchten', go: { calm: 'zuchten' } },
   { label: 'Spierontspanning', go: { calm: 'pmr' } },
   { label: 'Overprikkeld', go: { calm: 'prikkels' } },
+  { label: 'Krachtbron oproepen', go: { calm: 'oproep' } },
   { label: 'Werkdag afsluiten', go: { calm: 'werkdag' } }
 ];
 function goTo(where) {

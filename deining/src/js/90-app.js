@@ -52,6 +52,8 @@ function boot(data) {
   document.addEventListener('keydown', unlock, true);
   document.addEventListener('click', onGlobalClick);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) WakeLock.acquire(); });
+  /* 1.8.0: staat het beginscherm al een tijd open en is er intussen iets om op terug te kijken, dan verschijnt de vraag als je terugkomt. */
+  window.addEventListener('focus', () => { if (App.view === 'home' && !App.asked && !$('.fu') && !Sheet.isOpen() && !Session.isOpen() && Remind.waiting()) App.go('home'); });
   document.addEventListener('pointerdown', onPressGlow);
   document.addEventListener('click', onPickSound);
   /* Mac-app: snelstart vanuit de menubalk of het Dock */
@@ -65,6 +67,7 @@ function boot(data) {
     });
   }
   if (Settings.g().speech) setTimeout(() => Speech.warm(), 1500);
+  Remind.start();
   const views = ['home', 'calm', 'settings', 'journal', 'help', 'examples', 'overview'];
   if (!Store.get('accepted', null)) App.go('disclaimer', { first: true });
   else App.go(data && views.includes(data.view) ? data.view : 'home');

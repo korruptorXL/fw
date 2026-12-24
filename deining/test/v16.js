@@ -42,7 +42,7 @@ async function open(seed, o = {}) {
 /* Gemiddelde helderheid van een stukje van het beginscherm-canvas. */
 const lum = (p, fx, fy, w, h) => p.evaluate(([fx, fy, w, h]) => {
   const c = document.querySelector('#home-canvas'), g = c.getContext('2d');
-  const d = g.getImageData(Math.round(c.width * fx - w / 2), Math.round(c.height * fy - h), w, h).data;
+  const d = g.getImageData(Math.round(c.width * fx - w / 2), Math.round(c.height * (fy === 0.63 ? +c.dataset.horizon || fy : fy) - h), w, h).data;
   let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3;
   return s / (d.length / 4);
 }, [fx, fy, w, h]);
@@ -75,16 +75,19 @@ const lum = (p, fx, fy, w, h) => p.evaluate(([fx, fy, w, h]) => {
 
   /* 2. Rustige plek aan de horizon (beginscherm), met en zonder plek */
   {
+    /* 1.8.0: in december ligt er sneeuw op je plek. Het silhouet zelf blijft donker, dus we tellen donkere punten. */
+    const dark = (p) => p.evaluate(() => { const c = document.querySelector('#home-canvas'), y = Math.round(c.height * +c.dataset.horizon), d = c.getContext('2d').getImageData(Math.round(c.width * 0.86), y - 30, Math.round(c.width * 0.05), 29).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 170) n++; return n; });
     const time = '2026-12-18T15:30:00+01:00';
     const a = await open(Object.assign({}, BASE, { calmPlace: { place: 'het strand', word: 'zee' } }), { time });
     await wait(a, 900);
-    const la = await lum(a, 0.885, 0.63, 60, 30);
+    const la = await lum(a, 0.885, 0.63, 60, 30), da = await dark(a);
     await a.context().close();
     const b = await open(Object.assign({}, BASE, { calmPlace: { place: 'het strand', word: 'zee', scene: SCENE } }), { time });
     await wait(b, 900);
     const lb = await lum(b, 0.885, 0.63, 60, 30);
+    const db = await dark(b);
     await b.screenshot({ path: path.join(SHOTS, 'v16-plek-home.png') });
-    check(lb < la - 4, 'je plek staat als silhouet aan de horizon (helderheid ' + la.toFixed(0) + ' -> ' + lb.toFixed(0) + ')');
+    check(db > da + 150, 'je plek staat als silhouet aan de horizon (' + da + ' naar ' + db + ' donkere punten, helderheid ' + la.toFixed(0) + ' naar ' + lb.toFixed(0) + ')');
     await b.context().close();
 
     /* samenstellen in de oefening */
