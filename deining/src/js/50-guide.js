@@ -88,7 +88,7 @@ const Speech = (() => {
   }
   /* Emma spreekt per zin: de meeste zinnen zijn vooraf gemaakt (tools/zinnen.js) en klinken dan meteen. Alleen een zin met
      jouw eigen woorden wordt ter plekke gemaakt, terwijl de zinnen ervoor klinken. */
-  function sentences(t) { return (String(t).match(/[^.?!…]+[.?!…]+[’”)]*|[^.?!…]+$/g) || []).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x)); }
+  function sentences(t) { return (String(t).replace(/([a-z])\.(?=[a-z]{2})/gi, (_, c) => c + ' dot ').match(/\S.*?(?:[.?!…]+[’”)]*(?=\s|$)|$)/g) || []).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x)); }
   /* Vooraf gemaakt geluid (opus) afspelen. Bij een ander spreektempo blijft de toonhoogte gelijk. */
   function playFile(bytes, my) {
     return new Promise((resolve) => {

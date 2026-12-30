@@ -27,16 +27,34 @@ if (process.argv[2] === '--maak') {
   const SKIP = ['label', 'hint', 'ph', 'placeholder', 'aria', 'low', 'high', 'mins', 'desc', 'otherPlaceholder', 'suggestLabel', 'moment', 'worst'];
   const set = new Set();
   const add = (t) => { set.add(t); const x = t.replace(/\b([Ff])ollow the light\b( with your eyes)?/g, (_, v) => (v === 'F' ? 'L' : 'l') + 'isten to the tones'); set.add(x); };
-  for (const x of run(path.join(root, 'src/js'), path.join(root, 'src/i18n/en.json')).texts) {
+  const made = run(path.join(root, 'src/js'), path.join(root, 'src/i18n/en.json'));
+  /* De vaste gedachten en plekken in het lichaam, om in te vullen in zinnen als 'Say in your mind: {nc}.' */
+  const L = new Function('EN', made.out['40-content.js'].match(/const LISTS = \{[\s\S]*?\n\};/)[0] + 'return LISTS;')(true);
+  const pairs = L.cognitions.flatMap((g) => g.items);
+  const FILL = { nc: pairs.map((x) => x[0]), pc: pairs.map((x) => x[1]).concat('I can handle this'), body: L.body.map((x) => x.toLowerCase()) };
+  const fill = (s) => {
+    const names = s.match(/\{\w+\}/g) || [];
+    if (names.length === 1 && FILL[names[0].slice(1, -1)]) FILL[names[0].slice(1, -1)].forEach((v) => add(s.replace(names[0], () => v)));
+  };
+  for (const x of made.texts) {
     const own = FILES.includes(x.file) && !SKIP.includes(x.key), voiceTest = x.en.startsWith('Hello. This is how I sound');
     if ((!own && !voiceTest) || /[<>]/.test(x.en)) continue;
     if (/^e\.g\./.test(x.en)) continue;
     const first = /^\s*[A-Z‘]/.test(x.en);
     sentences(x.en.replace(/\s+/g, ' ').trim()).forEach((s, i) => {
-      if (/[{}]/.test(s) || (i === 0 && !first)) return;            /* eigen woorden, of het staartje van een zin */
+      if (i === 0 && !first) return;                                 /* het staartje van een zin */
+      if (/[{}]/.test(s)) { fill(s); return; }                       /* eigen woorden, of een van de vaste gedachten */
       if (!/[.?!…][’”)]*$/.test(s) && !(x.key === 'title' && x.whole)) return; /* geen hele zin */
       add(s);
     });
+  }
+  /* Zinnen die de app uit losse stukjes maakt */
+  ['0 is neutral, 10 is the worst you can imagine.', 'Think once more of the event.', 'Think once more of the worst image.', 'How is the image of your place now?', 'How is the image now?'].forEach(add);
+  ['Think of the event, and say in your mind: {pc}.', 'Think of the worst image, and say in your mind: {pc}.'].forEach(fill);
+  add('Pause it, and add the words: I can handle this.');
+  for (let a = 0; a <= 10; a++) {
+    add('Your tension stayed at ' + a + '.');
+    for (let b = 0; b < a; b++) { add('Your tension went down from ' + a + ' to ' + b + '.'); add('It has gone down from ' + a + ' to ' + b + '.'); }
   }
   const all = [...set];
   if (process.argv[2] === '--lijst') { console.log(all.join('\n')); process.exit(0); }

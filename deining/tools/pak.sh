@@ -23,4 +23,6 @@ if [ "$PLAT" = win32 ]; then ARGS+=(--win32metadata.ProductName=Deining --win32m
 npx --no-install @electron/packager "$S" Deining --platform="$PLAT" --arch="$ARCH" --electron-version=44.11.6 \
   --app-version="$VERSION" --build-version=$BUILD "${ARGS[@]}" \
   --asar.unpackDir="node_modules/$SHERPA" --no-prune --extra-resource="$ROOT/mac/voices" --overwrite --out="$ROOT/mac/out"
+# Op Windows alleen de talen van de app meenemen (scheelt ruimte; Chromium valt terug op en-US)
+if [ "$PLAT" = win32 ]; then find "$ROOT/mac/out/Deining-$PLAT-$ARCH/locales" -name "*.pak" ! -name "en-US.pak" ! -name "en-GB.pak" ! -name "nl.pak" -delete; fi
 echo "klaar: mac/out/Deining-$PLAT-$ARCH"
