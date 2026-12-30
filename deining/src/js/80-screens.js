@@ -565,7 +565,11 @@ function voiceOptions(voices) {
 function switchLang(l) {
   if (l === LANG) return;
   Speech.stop();
-  if (!Store.set('lang', l)) return;
+  if (!Store.set('lang', l)) { /* geen opslag (privévenster of vol): na opnieuw laden zou de keuze weg zijn */
+    const m = $('#lang-msg');
+    if (m) m.textContent = EN ? 'This browser isn’t saving anything right now, so the language can’t be changed.' : 'Deze browser bewaart nu niets, dus de taal kan niet wisselen.';
+    return;
+  }
   try { sessionStorage.setItem('deining.langBack', App.view); } catch (e) { /* niets */ }
   if (window.deiningNative && window.deiningNative.lang) window.deiningNative.lang(l);
   setTimeout(() => { const m = $('#lang-msg'); if (m) m.textContent = l === 'en' ? 'Reload the page to see Deining in English.' : 'Laad de pagina opnieuw om Deining in het Nederlands te zien.'; }, 1500);
