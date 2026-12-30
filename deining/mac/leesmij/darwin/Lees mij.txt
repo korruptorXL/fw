@@ -1,4 +1,4 @@
-Deining voor Mac, versie 1.8.0 (Apple Silicon, macOS 13 of nieuwer)
+Deining voor Mac, versie 1.9.0 (Apple Silicon, macOS 13 of nieuwer)
 
 INSTALLEREN
 1. Pak het zip-bestand uit (dubbelklik).
@@ -19,12 +19,19 @@ daarom de eerste keer om bevestiging. Dat hoeft maar één keer.
 
   Open Deining daarna gewoon via Programma's.
 
+TAAL
+- Deining is er in het Nederlands en het Engels. Bij de eerste start volgt de
+  app de taal van je computer. Gebruikte je Deining al, dan blijft hij
+  Nederlands. Wisselen: Instellingen > Algemeen > Taal / Language. Je
+  gegevens blijven staan. Wat je zelf hebt getypt, wordt niet vertaald.
+
 VOORLEZEN MET EEN NATUURLIJKE STEM
 - Deining kan de begeleiding voorlezen. Zet dat aan met het luidsprekertje
   tijdens een oefening, of via Instellingen > Algemeen > Voorlezen.
 - Kies daar een stem: Pim (man) of Nathalie (vrouw, Vlaams). Deze stemmen
   draaien op de Mac zelf, zonder internet. De stemmen van je Mac kun je
   ook nog kiezen.
+- In het Engels leest Emma voor (vrouw, Brits).
 - De eerste zin kan een paar seconden op zich laten wachten; daarna gaat
   het vlot.
 

@@ -1,0 +1,10 @@
+{
+  "name": "deining-bouw",
+  "private": true,
+  "description": "Hulpmiddelen om Deining te bouwen (de app zelf staat in mac/).",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "acorn": "8.19.2",
+    "acorn-walk": "8.3.5"
+  }
+}

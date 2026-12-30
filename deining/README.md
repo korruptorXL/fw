@@ -5,15 +5,19 @@ Web-app voor bilaterale stimulatie (licht en tonen links-rechts) met twee onderd
 1. **Tot rust komen**: vrij ontspannen (met ademhalingsbegeleiding), vlinderknuffel, rustige plek, vier elementen, krachtbron aantikken, werkdag afsluiten, overprikkeld, cyclisch zuchten en spierontspanning. Bij elke oefening staat hoe goed die is onderzocht, met de bron.
 2. **Een klein voorval verwerken**: zelf-EMDR in de fasen van het standaardprotocol (check, voorbereiding, doelwit, verwerken, versterken, lichaamsscan, toekomstbeeld, afsluiting, terugblik), met een flashforward-variant voor iets waar je tegen opziet (vaste gedachten, geen lichaamsscan, filmpje zonder licht). Tussen de sets praat de begeleider met je.
 
-Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een Mac-app (Electron) met twee natuurlijke Nederlandse stemmen (Pim en Nathalie) die offline voorlezen.
+Alles draait lokaal. Gegevens staan alleen in `localStorage` van het apparaat. Er is ook een app voor de Mac en voor Windows (Electron), met natuurlijke stemmen die offline voorlezen: Pim en Nathalie in het Nederlands, Emma in het Engels. De app is er in het Nederlands en het Engels; de taal kies je in Instellingen.
 
-Huidige versie: **1.8.0**.
+Huidige versie: **1.9.0**.
 
 ## Wat staat waar
 
 | Pad | Inhoud |
 | --- | --- |
-| `build.py` | bouwt `dist/index.html` (artifact), `dist/test.html` (voor de tests) en `mac/web/index.html` (Mac-app) |
+| `build.py` | bouwt `dist/index.html` (artifact), `dist/test.html` en `dist/test-en.html` (voor de tests) en `mac/web/index.html` (de app) |
+| `src/i18n/en.json` | alle Engelse teksten, per Nederlandse tekst (`*` voor alle bestanden, daarnaast per bestand, en `zelfde` voor wat gelijk blijft) |
+| `tools/vertaal.js` | zet bij het bouwen naast elke Nederlandse tekst de Engelse; ontbreekt er een vertaling, dan stopt de bouw |
+| `tools/zinnen.js` | spreekt alle vaste Engelse zinnen vooraf in met Emma |
+| `tools/pak.sh` | verpakt de app voor de Mac of Windows |
 | `src/head.html`, `src/body.html` | titel, fonts, vaste opmaak (setscherm, paneel, afsluitmoment) |
 | `src/style.css` | alle opmaak |
 | `src/brand/` | Incentiv-logo's (het donkere logo gaat als data-URL in de build) |
@@ -40,16 +44,18 @@ Huidige versie: **1.8.0**.
 | `src/js/80-screens.js` | beginscherm, instellingen, logboek, hulp, uitleg, sessiescherm |
 | `src/js/82-overzicht.js` | 1.7.0: overzicht als pdf (eigen, kleine pdf-schrijver) en reservekopie |
 | `src/js/90-app.js` | opstarten |
-| `mac/` | Electron-app: `main.js`, `preload.js`, `stem.js` (spraakproces met sherpa-onnx), `package.json`, `package-lock.json` |
+| `mac/` | Electron-app voor Mac en Windows (de map heet nog `mac`): `main.js`, `preload.js`, `stem.js` (spraakproces met sherpa-onnx), `package.json`, `package-lock.json` |
 | `mac/build/` | app-icoon: bron `icon.svg`, `icon-1024.png`, `icon-256.png`, `AppIcon.icns`, `make_icns.py` |
 | `mac/web/fonts/` | Figtree en Newsreader (woff2, OFL) voor offline gebruik |
 | `mac/voices/` | licenties en modelkaarten van de stemmen; de modellen zelf staan hier niet in (zie onder) |
-| `mac/Lees mij.txt` | de leesmij die in de zip naast de app zit |
+| `mac/leesmij/` | de leesmij's (Nederlands en Engels) die in de zips naast de app zitten, per systeem |
+| `mac/icon.ico`, `mac/icon-256.png`, `mac/stip.png` | pictogrammen voor Windows |
 | `test/` | tests en scripts voor voorbeeldfilmpjes (zie onder) |
 
 ## Bouwen
 
 ```
+npm ci            # eenmalig, voor de vertaalstap (acorn)
 python3 build.py
 ```
 
@@ -76,16 +82,20 @@ node test/v16.js           # lucht, rustige plek, bergplaats, gamecontroller, lu
 node test/v17.js           # overzicht, reservekopie, wachter, wegdrijven, hele voorval, dieren, sterren, bootje (losse delen: ONLY=1,2)
 node test/v18.js           # 1.8.0: alle elf punten (losse delen: ONLY=1,2)
 node test/v171.js          # 1.7.1: per herstelde fout één proef (losse proeven: ONLY=1,2; andere build: DIST=<pad>)
+node -r ./test/engels.js test/flow.js   # dezelfde tests op de Engelse build; meldt ook Nederlands dat bleef staan
 node test/v14.js           # extra taak, EMDR 2.0-sets, terugblik na dag en week, PC-PTSD-5, zuchten, spierontspanning, korte sets, labels
 node test/breath-audio.js  # ademtonen en stem
 node test/brand.js         # logo's
 xvfb-run -a node test/electron.js   # Electron-app (na npm ci in mac/)
 xvfb-run -a node test/voices.js     # natuurlijke stemmen (na het ophalen van de stemmen, zie onder)
+xvfb-run -a node test/voices-en.js  # Engels in Electron: Emma, menu's, van taal wisselen
 ```
 
 Is Electron geïnstalleerd zonder binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`), haal dan `electron-v44.11.6-linux-x64.zip` van de releases van Electron op GitHub, pak hem uit en zet `ELECTRON_OVERRIDE_DIST_PATH=<map>` voor de twee Electron-tests.
 
 - `test/voices-packaged.js <pad-naar-app-binary>` test een verpakte Linux-build met dezelfde opbouw als de Mac-app (stemmen uit `app.asar` en `Resources/voices`).
+- `test/engels.js` vertaalt de zoekteksten van een test. Tests die zelf op Nederlandse zinnen vergelijken (delen van v14 tot en met v18 en v171) melden dan FOUT terwijl het scherm goed is; kijk naar de tekst erachter.
+- `test/windows.js` praat met `Deining.exe --remote-debugging-port=9333` op een Windows-computer. In Wine 9 start Electron 44 wel, maar blijft hij hangen bij het openen van een venster; de stemmen werken er wel.
 - `test/icon.js` rendert `mac/build/icon.svg` naar `icon-1024.png`; daarna maakt `python3 mac/build/make_icns.py` (Pillow) `AppIcon.icns` en `icon-256.png`.
 - `test/clips.js`, `test/breath-clip.js` en `test/sparkle-clip.js` maken korte voorbeeldfilmpjes (mp4) in `test/shots`.
 
@@ -135,40 +145,56 @@ e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  mac/voices/pim
 87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9  mac/voices/nathalie/tokens.txt
 ```
 
-**4. Gegenereerd.** `dist/`, `mac/web/index.html`, `mac/out/` en de zips maak je met de stappen hierboven en hieronder.
+**4. De Engelse stem Emma** (Kokoro v1.0, Apache-2.0, compacte int8-uitvoering):
+
+- https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+
+| Uit het archief | Naar |
+| --- | --- |
+| `model.int8.onnx` | `mac/voices/emma/model.onnx` |
+| `voices.bin`, `tokens.txt` | `mac/voices/emma/` |
+| `lexicon-gb-en.txt` | `mac/voices/emma/lexicon.txt` |
+
+Maak daarna de vaste zinnen: `node tools/zinnen.js` (ruim 700 zinnen, ongeveer een kwartier op vier kernen, ffmpeg nodig). Verandert er een Engelse tekst, draai het dan opnieuw: alleen nieuwe zinnen worden gemaakt.
+
+**5. sherpa-onnx voor Windows**, op dezelfde manier als onder 2: `npm pack sherpa-onnx-win-x64@1.13.8`, naar `mac/node_modules/sherpa-onnx-win-x64`.
+
+**6. Gegenereerd.** `dist/`, `mac/web/index.html`, `mac/out/` en de zips maak je met de stappen hierboven en hieronder.
 
 De fonts komen uit @fontsource/figtree 5.3.0 en @fontsource-variable/newsreader 5.3.0 en staan er al in.
 
-## Mac-app bouwen (zoals versie 1.8.0)
+## De app verpakken (zoals versie 1.9.0)
 
-De app wordt verpakt vanuit een aparte stagingmap, zodat alleen de runtime-bestanden in de app komen. Vanuit `deining/`, na de stappen hierboven:
+Vanuit `deining/`, na de stappen hierboven:
 
 ```
-python3 build.py
-S=/tmp/deining_stage
-mkdir -p $S/node_modules
-cp mac/main.js mac/preload.js mac/stem.js mac/trayTemplate.png mac/trayTemplate@2x.png $S/
-cp -r mac/web $S/web
-cp -r mac/node_modules/sherpa-onnx-node mac/node_modules/sherpa-onnx-darwin-arm64 $S/node_modules/
-python3 -c "import json; j = json.load(open('mac/package.json')); j.pop('devDependencies', None); json.dump(j, open('$S/package.json', 'w'), indent=2, ensure_ascii=False)"
-cd mac
-npx --no-install @electron/packager $S Deining --platform=darwin --arch=arm64 --electron-version=44.11.6 \
-  --icon=$PWD/build/AppIcon.icns --app-bundle-id=nl.deining.app --app-version=1.8.0 --build-version=19 \
-  --app-category-type=public.app-category.healthcare-fitness \
-  --asar.unpackDir=node_modules/sherpa-onnx-darwin-arm64 --no-prune \
-  --extra-resource=$PWD/voices --overwrite --out=$PWD/out
-cp "Lees mij.txt" out/Deining-darwin-arm64/
-cd out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.8.0.zip Deining.app "Lees mij.txt"
+python3 build.py && node tools/zinnen.js
+export ELECTRON_ZIPS=<map met de gedownloade Electron-zips>   # alleen nodig op Linux
+tools/pak.sh darwin arm64
+tools/pak.sh win32 x64
 ```
 
-Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), wijs dan de al gedownloade Electron-zip aan met `--electron-zip-dir=$(dirname ~/.cache/electron/*/electron-v44.11.6-darwin-arm64.zip)`. Zo zijn 1.2.0 tot en met 1.8.0 gebouwd. De zip zelf kun je ook rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+Het resultaat staat in `mac/out/`. Daarna de zips, met de leesmij's ernaast:
 
-Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `--app-version` en `--build-version`, en de versie in `mac/Lees mij.txt`.
+```
+cp mac/leesmij/darwin/* mac/out/Deining-darwin-arm64/
+(cd mac/out/Deining-darwin-arm64 && zip -qry ../Deining-mac-arm64-v1.9.0.zip Deining.app "Lees mij.txt" "Read me.txt")
+mv mac/out/Deining-win32-x64 mac/out/Deining && cp mac/leesmij/win32/* mac/out/Deining/
+(cd mac/out && zip -qr Deining-win-x64-v1.9.0.zip Deining)
+```
 
-De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/Lees mij.txt`). macOS toont meldingen alleen van een ondertekende app. Zolang dat niet zo is, zet Deining bij een seintje een stip op het Dock-icoon.
+Stopt de packager op Linux met `AssertionError: assert(!this.paused)` (uit undici, tijdens het downloaden), gebruik dan `ELECTRON_ZIPS`. De zip zelf kun je rechtstreeks van de releases van Electron op GitHub halen (controleer hem met `SHASUMS256.txt`).
+
+Bij een nieuwe versie: verhoog `version` in `mac/package.json`, `BUILD` in `tools/pak.sh`, en de versie in de leesmij's.
+
+De app is **niet ondertekend**: er is geen entitlements-bestand en geen Developer ID. Voor ondertekenen en notariseren, of voor de Mac App Store (sandbox), moeten die nog gemaakt worden. Gebruikers openen de app de eerste keer via Systeeminstellingen > Privacy en beveiliging (zie `mac/leesmij/`). macOS toont meldingen alleen van een ondertekende app. Zolang dat niet zo is, zet Deining bij een seintje een stip op het Dock-icoon. De Windows-app is ook niet ondertekend: SmartScreen waarschuwt de eerste keer voor een onbekende uitgever.
 
 ## Versies
 
+- **1.9.0**: Engels en Windows.
+  - *Taalkeuze*: de hele app in het Nederlands of in Brits Engels, met datums, pdf, agendabestand, menu's en meldingen. Bij de eerste start volgt de app de taal van het apparaat; wie Deining al gebruikte, houdt Nederlands. Wisselen in Instellingen > Algemeen; gegevens blijven staan en eigen woorden worden niet vertaald. De PC-PTSD-5 gebruikt de officiële Engelse tekst; de drempel is net als in het Nederlands 3.
+  - *Emma*: Britse stem in de app (Kokoro v1.0, bf_emma, int8). Alle vaste zinnen zijn vooraf ingesproken, zodat de begeleiding ook op een trage computer niet hapert; alleen zinnen met eigen woorden maakt de app ter plekke. Die blijven in het geheugen en komen niet op schijf.
+  - *Windows*: dezelfde app voor Windows 10 en 11 (x64), zonder installatie. Snelstart via het icoon naast de klok en de taakbalk, seintje als ballon met een stip op de taakbalk.
 - **1.8.0**: het voorstel van 23 december, alle elf punten.
   - *Flashforward volgens het protocol voor volwassenen* (Ten Broeke, De Jongh & Hornsveld 2025): vooraf twee vragen (gebeurde er eerder iets waardoor je dit vreest, en is er echt gevaar; de tweede staat niet in het protocol en is een eigen veiligheidsvraag), vaste gedachten "Ik ben machteloos" en "Ik kan het aan", allebei te vervangen door een eigen zin, en geen lichaamsscan. De helpende gedachte wordt altijd versterkt, met de geloofwaardigheid gevraagd vlak voor het versterken. De toekomstfilm speel je af zonder licht of tonen; alleen bij spanning volgt een set. Tot slot één stilstaand beeld met "Ik kan dit aan".
   - *Vervolgsessie*: vraagt hoe het beeld er nu uitziet en waar je het nu voelt, en begint niet opnieuw met de negatieve gedachte. De wachter telt de vaste flashforward-gedachte niet mee als patroon. Bewijstekst bij EMDR en flashforward bijgewerkt.

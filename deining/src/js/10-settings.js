@@ -24,7 +24,7 @@ const PROFILE_DEFAULTS = {
   }
 };
 
-const GENERAL_DEFAULTS = { speech: false, voice: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true, pad: false, padStrength: 0.6, padSwap: false,
+const GENERAL_DEFAULTS = { speech: false, voice: '', voiceEn: '', rate: 1, reveal: true, wake: true, living: true, waves: true, uiSound: true, pad: false, padStrength: 0.6, padSwap: false,
   /* 1.8.0: geluid op het beginscherm, en een melding van de Mac-app als er iets klaarstaat. Allebei standaard uit. */
   homeSound: false, notify: false };
 
@@ -52,11 +52,13 @@ const OPT = {
   bg: [['sea', 'Zee'], ['night', 'Nacht'], ['black', 'Zwart'], ['mist', 'Mist'], ['day', 'Licht']],
   sound: [['tone', 'Zachte toon'], ['click', 'Tik'], ['drop', 'Druppel'], ['wood', 'Houtblok'], ['chime', 'Klokje'], ['drum', 'Zachte trom'], ['puff', 'Ruisje'], ['sweep', 'Glijdende toon']],
   ambient: [['none', 'Geen'], ['sea', 'Zee'], ['rain', 'Regen'], ['brown', 'Zacht ruisen']],
-  countdown: [[0, 'Geen'], [3, '3 tellen'], [5, '5 tellen']]
+  countdown: [[0, 'Geen'], [3, (EN ? '3 counts' : '3 tellen')], [5, (EN ? '5 counts' : '5 tellen')]]
 };
 
 const COLORS = ['#ffd7a6', '#bff0de', '#f4f7f5', '#9cc9ff', '#c9b6ff', '#ff9e8a', '#ffe58a', '#a8e6a1'];
-const COLOR_NAMES = { '#ffd7a6': 'warm licht', '#bff0de': 'zeeglas', '#f4f7f5': 'wit', '#9cc9ff': 'hemelsblauw', '#c9b6ff': 'lavendel', '#ff9e8a': 'koraal', '#ffe58a': 'geel', '#a8e6a1': 'groen' };
+const COLOR_NAMES = EN
+  ? { '#ffd7a6': 'warm light', '#bff0de': 'sea glass', '#f4f7f5': 'white', '#9cc9ff': 'sky blue', '#c9b6ff': 'lavender', '#ff9e8a': 'coral', '#ffe58a': 'yellow', '#a8e6a1': 'green' }
+  : { '#ffd7a6': 'warm licht', '#bff0de': 'zeeglas', '#f4f7f5': 'wit', '#9cc9ff': 'hemelsblauw', '#c9b6ff': 'lavendel', '#ff9e8a': 'koraal', '#ffe58a': 'geel', '#a8e6a1': 'groen' };
 
 /* Grenzen per getal, zodat oude of beschadigde instellingen nooit een set laten vastlopen. */
 const RANGES = {
@@ -107,11 +109,12 @@ const Settings = {
 /* Levende zee: golven, vogels en licht dat meebeweegt. Uit als het apparaat minder beweging vraagt. */
 function livingOn() { return !!Settings.g().living && !reducedMotion(); }
 
-function bpmZone(bpm) { return bpm < 75 ? 'rustig' : bpm <= 135 ? 'standaard' : 'snel'; }
+function bpmZone(bpm) { return EN ? (bpm < 75 ? 'calm' : bpm <= 135 ? 'standard' : 'fast') : bpm < 75 ? 'rustig' : bpm <= 135 ? 'standaard' : 'snel'; }
 function setSeconds(p, cycles) { return Math.round(((cycles ?? p.cycles) * 2 * 60) / p.bpm); }
 
 /* Zonder beeld valt er geen licht te volgen: dezelfde zin, maar dan over de tonen. */
 function forMode(p, str) {
+  if (EN) return p.mode !== 'none' ? str : String(str).replace(/\b([Ff])ollow the light\b( with your eyes)?/g, (_, v) => (v === 'F' ? 'L' : 'l') + 'isten to the tones');
   return p.mode !== 'none' ? str : String(str).replace(/\b([Vv])olg het licht\b( met je ogen)?/g, (_, v) => (v === 'V' ? 'L' : 'l') + 'uister naar de tonen');
 }
 

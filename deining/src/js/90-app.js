@@ -30,7 +30,12 @@ function onPickSound(e) {
 }
 
 function boot(data) {
-  document.documentElement.lang = 'nl';
+  document.documentElement.lang = LANG;
+  if (EN) {
+    if (document.title === 'Deining Zelf-EMDR') document.title = 'Deining Self-EMDR';
+    $('#bls-paused').textContent = 'Paused';
+  }
+  if (window.deiningNative && window.deiningNative.lang) window.deiningNative.lang(LANG);
   if (window.deiningNative && window.deiningNative.mac) {
     document.documentElement.classList.add('mac-app');
     if (window.deiningNative.translucent) document.documentElement.classList.add('translucent');
@@ -70,7 +75,13 @@ function boot(data) {
   Remind.start();
   const views = ['home', 'calm', 'settings', 'journal', 'help', 'examples', 'overview'];
   if (!Store.get('accepted', null)) App.go('disclaimer', { first: true });
-  else App.go(data && views.includes(data.view) ? data.view : 'home');
+  else {
+    /* Net van taal gewisseld: terug naar waar je was. */
+    let back = null;
+    try { back = sessionStorage.getItem('deining.langBack'); sessionStorage.removeItem('deining.langBack'); } catch (e) { /* niets */ }
+    if (back === 'settings') App.go('settings', { tab: 'general' });
+    else App.go(data && views.includes(data.view) ? data.view : 'home');
+  }
   try {
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) {
       window.claude.hot.snapshot(() => ({ view: App.view === 'session' ? 'home' : App.view }));

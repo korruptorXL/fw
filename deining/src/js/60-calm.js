@@ -18,15 +18,15 @@ const EX_ICON = {
 
 const CALM = [
   { id: 'vrij', name: 'Vrij ontspannen', desc: 'Volg het licht of luister naar de tonen, in je eigen tempo. Met of zonder ademhalingsbegeleiding.', mins: '2 tot 15 minuten', run: exVrij },
-  { id: 'vlinder', name: 'Vlinderknuffel', desc: 'Tik jezelf afwisselend op je borst, met gekruiste armen. Kalmerend, en overal te doen.', mins: '3 minuten', run: exVlinder },
-  { id: 'plek', name: 'Rustige plek', desc: 'Maak in gedachten een plek waar je tot rust komt, met een eigen sleutelwoord.', mins: '5 minuten', run: exPlek },
-  { id: 'elementen', name: 'Vier elementen', desc: 'Aarde, lucht, water, vuur: in vier stappen terug naar het hier en nu.', mins: '3 minuten', run: exElementen },
-  { id: 'kracht', name: 'Krachtbron aantikken', desc: 'Versterk een herinnering aan steun, kracht of rust met korte, langzame sets.', mins: '5 minuten', run: exKracht },
-  { id: 'oproep', name: 'Krachtbron oproepen', desc: 'Haal in een minuut een krachtbron voor je die je al hebt. Bijvoorbeeld vlak voor een lastig gesprek.', mins: '1 minuut', run: exOproep },
-  { id: 'werkdag', name: 'Werkdag afsluiten', desc: 'Berg op wat je meedraagt, neem mee wat goed ging, en laat je werk achter.', mins: '6 minuten', run: exWerkdag },
-  { id: 'prikkels', name: 'Overprikkeld', desc: 'Geen beeld, alleen zachte tonen en een lange uitademing. Zo min mogelijk prikkels.', mins: '3 minuten', run: exPrikkels },
-  { id: 'zuchten', name: 'Cyclisch zuchten', desc: 'Twee keer inademen, dan lang uitademen. De toon en het licht glijden mee, van links naar rechts.', mins: '5 minuten', run: exZuchten },
-  { id: 'pmr', name: 'Spierontspanning', desc: 'Span je spieren kort aan en laat los, eerst links en dan rechts. Het licht en de toon geven de kant aan.', mins: '6 minuten', run: exPmr }
+  { id: 'vlinder', name: 'Vlinderknuffel', desc: 'Tik jezelf afwisselend op je borst, met gekruiste armen. Kalmerend, en overal te doen.', mins: (EN ? '3 minutes' : '3 minuten'), run: exVlinder },
+  { id: 'plek', name: 'Rustige plek', desc: 'Maak in gedachten een plek waar je tot rust komt, met een eigen sleutelwoord.', mins: (EN ? '5 minutes' : '5 minuten'), run: exPlek },
+  { id: 'elementen', name: 'Vier elementen', desc: 'Aarde, lucht, water, vuur: in vier stappen terug naar het hier en nu.', mins: (EN ? '3 minutes' : '3 minuten'), run: exElementen },
+  { id: 'kracht', name: 'Krachtbron aantikken', desc: 'Versterk een herinnering aan steun, kracht of rust met korte, langzame sets.', mins: (EN ? '5 minutes' : '5 minuten'), run: exKracht },
+  { id: 'oproep', name: 'Krachtbron oproepen', desc: 'Haal in een minuut een krachtbron voor je die je al hebt. Bijvoorbeeld vlak voor een lastig gesprek.', mins: (EN ? '1 minute' : '1 minuut'), run: exOproep },
+  { id: 'werkdag', name: 'Werkdag afsluiten', desc: 'Berg op wat je meedraagt, neem mee wat goed ging, en laat je werk achter.', mins: (EN ? '6 minutes' : '6 minuten'), run: exWerkdag },
+  { id: 'prikkels', name: 'Overprikkeld', desc: 'Geen beeld, alleen zachte tonen en een lange uitademing. Zo min mogelijk prikkels.', mins: (EN ? '3 minutes' : '3 minuten'), run: exPrikkels },
+  { id: 'zuchten', name: 'Cyclisch zuchten', desc: 'Twee keer inademen, dan lang uitademen. De toon en het licht glijden mee, van links naar rechts.', mins: (EN ? '5 minutes' : '5 minuten'), run: exZuchten },
+  { id: 'pmr', name: 'Spierontspanning', desc: 'Span je spieren kort aan en laat los, eerst links en dan rechts. Het licht en de toon geven de kant aan.', mins: (EN ? '6 minutes' : '6 minuten'), run: exPmr }
 ];
 
 /* Krachtbron en rustige plek: korte sets (1.5.0: 3 keer heen en weer, dus 6 langzame bewegingen; eerder 6 en daarvoor 8), en na elke set de vraag of het
@@ -94,6 +94,9 @@ async function stressAsk(text, value) {
   return r.value;
 }
 
+/* De naam van een oefening in de taal van nu; het logboek bewaart de naam zoals hij toen heette. */
+function exName(e) { const x = CALM.find((c) => c.id === e.ex); return x ? x.name : e.name || 'Rustoefening'; }
+
 async function stressEnd(ctx, goodLine, tip) {
   const b = await stressAsk('Hoeveel spanning voel je nu, van 0 tot 10?', ctx.before ?? 5);
   ctx.after = b;
@@ -112,7 +115,7 @@ async function exVrij(ctx) {
   ctx.before = await stressAsk('Hoeveel spanning voel je nu, van 0 tot 10?');
   const d = await ask({
     text: ['Hoe lang wil je ontspannen?'],
-    input: { type: 'choices', options: [{ value: 120, label: '2 minuten' }, { value: 300, label: '5 minuten' }, { value: 600, label: '10 minuten' }, { value: 900, label: '15 minuten' }, { value: 0, label: 'Tot ik zelf stop' }] }
+    input: { type: 'choices', options: [{ value: 120, label: (EN ? '2 minutes' : '2 minuten') }, { value: 300, label: (EN ? '5 minutes' : '5 minuten') }, { value: 600, label: (EN ? '10 minutes' : '10 minuten') }, { value: 900, label: (EN ? '15 minutes' : '15 minuten') }, { value: 0, label: 'Tot ik zelf stop' }] }
   });
   const b = await ask({
     text: ['Wil je dat ik je ademhaling begeleid?'],

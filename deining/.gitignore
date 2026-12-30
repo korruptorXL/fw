@@ -10,6 +10,9 @@ mac/node_modules/
 mac/package/
 mac/voices/*/model.onnx
 mac/voices/*/tokens.txt
+mac/voices/*/voices.bin
+mac/voices/*/lexicon.txt
+mac/voices/emma/zinnen/
 mac/voices/espeak-ng-data/
 
 # Testuitvoer
@@ -19,3 +22,5 @@ test/electron-userdata*/
 # Overig
 *.bak
 .DS_Store
+
+node_modules/

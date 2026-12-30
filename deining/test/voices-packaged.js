@@ -7,7 +7,7 @@ const USERDATA = path.resolve(__dirname, 'electron-userdata-packaged');
 fs.rmSync(USERDATA, { recursive: true, force: true });
 (async () => {
   const errors = [];
-  const app = await electron.launch({ executablePath: BIN, args: ['--no-sandbox', '--user-data-dir=' + USERDATA] });
+  const app = await electron.launch({ executablePath: BIN, args: ['--no-sandbox', '--lang=nl', '--user-data-dir=' + USERDATA] });
   const win = await app.firstWindow();
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   win.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

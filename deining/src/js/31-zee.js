@@ -20,13 +20,13 @@ function lanternsFromJournal(now) {
 }
 
 function lanternText(e) {
-  const ago = () => { const a = new Date(e.endedAt || Date.now()), b = new Date(); a.setHours(12, 0, 0, 0); b.setHours(12, 0, 0, 0); const d = Math.round((b - a) / 86400000); return d <= 0 ? 'vandaag' : d === 1 ? 'gisteren' : d + ' dagen geleden'; };
+  const ago = () => { const a = new Date(e.endedAt || Date.now()), b = new Date(); a.setHours(12, 0, 0, 0); b.setHours(12, 0, 0, 0); const d = Math.round((b - a) / 86400000); return d <= 0 ? (EN ? 'today' : 'vandaag') : d === 1 ? (EN ? 'yesterday' : 'gisteren') : d + ' dagen geleden'; };
   const when = ago();
   if (e.kind === 'emdr') {
     const sud = e.sudStart != null && e.sudEnd != null ? ', spanning ' + e.sudStart + ' naar ' + e.sudEnd : '';
-    return (e.label ? '‘' + e.label + '’' : 'Een voorval') + ' verwerkt' + sud + ', ' + when + '.';
+    return (e.label ? '‘' + e.label + '’' : 'Een voorval') + (EN ? ' processed' : ' verwerkt') + sud + ', ' + when + '.';
   }
-  return (e.name || 'Rustoefening') + ', ' + when + '.';
+  return exName(e) + ', ' + when + '.';
 }
 
 /* Eén lichtje op het water: spiegeling, gloed, en een papieren lantaarn (big) of een klein rond lichtje. */

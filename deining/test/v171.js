@@ -96,7 +96,7 @@ const T = {
     await p.click('#bls-stop');
     await until(p, 'We gaan nu verwerken'); await p.click('#s-close'); await S(p, 'Zorgvuldig');
     await until(p, 'Ga nu naar je rustige plek');
-    check(!/het licht/.test(await msg(p)) && /tonen/.test(await msg(p)), 'tekst vraagt om een licht dat er niet is');
+    check(!/het licht|the light/.test(await msg(p)) && /tonen|tones/.test(await msg(p)), 'tekst vraagt om een licht dat er niet is: ' + await msg(p));
   }],
   4: ['een plek waar iets naars bij opkomt vervangt je rustige plek niet', async (open) => {
     const p = await open({});

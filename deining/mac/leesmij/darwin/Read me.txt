@@ -1,0 +1,36 @@
+Deining for Mac, version 1.9.0 (Apple silicon, macOS 13 or later)
+
+INSTALLING
+1. Unpack the zip file (double-click).
+2. Drag Deining to the Applications folder.
+
+OPENING IT FOR THE FIRST TIME
+Deining is not signed with an Apple developer certificate, so macOS asks you to
+confirm. You only need to do this once.
+- If macOS says Apple cannot check Deining, or that it cannot be opened: open
+  System Settings > Privacy & Security, scroll down and click "Open Anyway"
+  next to Deining.
+- If it says "Deining is damaged and can't be opened": that comes from the
+  download mark macOS puts on files from the internet. Open Terminal and type:
+
+      xattr -dr com.apple.quarantine /Applications/Deining.app
+
+LANGUAGE
+- Deining comes in English and Dutch. On first start it follows the language
+  of your computer. To switch: Settings > General > Taal / Language. Your data
+  stays where it is. Anything you typed yourself is not translated.
+
+READING ALOUD
+- Deining can read the guidance aloud. Turn it on with the speaker button
+  during an exercise, or in Settings > General > Read aloud.
+- Emma, a British voice, runs on your own computer, without the internet.
+  Sentences that contain your own words are made on the spot, so on a slower
+  computer there may be a short wait before one of those.
+
+GOOD TO KNOW
+- Everything you enter stays on this computer. Nothing is sent anywhere.
+- Use headphones for the tones on the left and right.
+- Deining also works without the internet.
+- In Settings > General > Stored data you can save and restore a backup. The
+  file is not encrypted, so keep it somewhere safe.
+- Deining is not therapy. Please read the explanation in the app.

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Bouwt dist/index.html (inhoud voor de artifact-wrapper) en dist/test.html (volledig document)."""
-import pathlib, sys
+import json, pathlib, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent
 src = root / 'src'
 js_files = sorted((src / 'js').glob('*.js'))
-js = '\n'.join(f'/* ==== {f.name} ==== */\n' + f.read_text() for f in js_files)
+# Het Engels naast het Nederlands zetten (src/i18n/en.json); stopt als er een vertaling ontbreekt. Eerst eenmalig: npm ci
+tr = subprocess.run(['node', str(root / 'tools' / 'vertaal.js'), str(src / 'js'), str(src / 'i18n' / 'en.json')], capture_output=True, text=True)
+if tr.stderr: print(tr.stderr, file=sys.stderr)
+if tr.returncode: sys.exit(1)
+both = json.loads(tr.stdout)
+js = '\n'.join(f'/* ==== {f.name} ==== */\n' + both[f.name] for f in js_files)
 import base64
 js = js.replace('__INCENTIV_LOGO__', 'data:image/png;base64,' + base64.b64encode((src / 'brand' / 'incentiv-donker.png').read_bytes()).decode())
 script = "(function () {\n'use strict';\n" + js + "\n})();"
@@ -15,7 +20,9 @@ test = ('<!doctype html>\n<html><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         '<style>body{margin:0}[hidden]{display:none!important}</style>\n' + content + '</head><body></body></html>')
 # In het testdocument staat alles in head; browsers verplaatsen body-inhoud vanzelf naar body.
-(root / 'dist' / 'test.html').write_text(test)
+# De taal staat in de tests vast, los van de taal van de testbrowser.
+for name, lang in (('test.html', 'nl'), ('test-en.html', 'en')):
+    (root / 'dist' / name).write_text(test.replace('<head>', '<head><script>window.DEINING_LANG = "' + lang + '";</script>', 1))
 print('built', len(content), 'bytes from', len(js_files), 'js files')
 
 # Mac-app: volledig document met lokale lettertypen (werkt offline), geen artifact-meta.

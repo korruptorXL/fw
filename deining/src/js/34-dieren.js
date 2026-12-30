@@ -43,7 +43,7 @@ function pathD(pts, f) {
   return pts.map(([k, ...v]) => { const q = []; for (let i = 0; i < v.length; i += 2) q.push(...f(v[i], v[i + 1]).map((n) => n.toFixed(1))); return k + q.join(' '); }).join('') + 'Z';
 }
 /* Klein silhouet in het zeegezichtje van het logboek: die dag kwam er een dier langs. */
-const ANIMAL_WORD = { dolfijn: 'dolfijnen', walvis: 'een walvis', adem: 'de adem van een walvis' };
+const ANIMAL_WORD = { dolfijn: (EN ? 'dolphins' : 'dolfijnen'), walvis: 'een walvis', adem: 'de adem van een walvis' };
 function animalMark(kind, x, y) {
   if (!ANIMAL_WORD[kind]) return '';
   const t = '<title>In het slotbeeld: ' + ANIMAL_WORD[kind] + '</title>';
@@ -537,6 +537,6 @@ function starsFromJournal() {
 }
 function starText(hit) {
   const e = hit.s.e, d = longDate(e.endedAt || e.startedAt);
-  if (e.kind === 'rust') return (e.name || 'Rustoefening') + ', ' + d + '.';
-  return (e.label ? '‘' + e.label + '’' : 'Een voorval') + ', ' + d + '.' + (hit.n > 1 ? ' Eén van je ' + hit.n + ' sessies hierover.' : '');
+  if (e.kind === 'rust') return exName(e) + ', ' + d + '.';
+  return (e.label ? '‘' + e.label + '’' : 'Een voorval') + ', ' + d + '.' + (hit.n > 1 ? (EN ? ' One of your ' + hit.n + ' sessions about this.' : ' Eén van je ' + hit.n + ' sessies hierover.') : '');
 }

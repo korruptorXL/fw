@@ -121,7 +121,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     check(j.type === 'flashforward' && j.status === 'afgerond', 'type/status ' + j.type + '/' + j.status);
     check(j.ff && j.ff.length === 2, 'ff chain ' + JSON.stringify(j.ff));
     check(j.vocStart === 5 && j.vocEnd === 7 && j.future === 'goed', 'voc/future ' + j.vocStart + '/' + j.vocEnd + '/' + j.future);
-    check(j.pc === 'Ik kan het aan' && j.nc === 'Ik ben machteloos', 'nc/pc ' + j.nc + '/' + j.pc);
+    check(/^(Ik kan het aan|I can handle it)$/.test(j.pc) && /^(Ik ben machteloos|I am powerless)$/.test(j.nc), 'nc/pc ' + j.nc + '/' + j.pc);
     return 'sets=' + j.sets;
   });
 
@@ -136,7 +136,7 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
     await W(p, 'We maken de taak zwaarder'); await B(p, 'Start');
     await p.waitForSelector('#bls.on'); await wait(p, 300);
     const meta = await p.textContent('#bls-meta');
-    check(/zwaarder/.test(meta), 'meta toont zwaarder: ' + meta);
+    check(/zwaarder|harder/.test(meta), 'meta toont zwaarder: ' + meta);
     await p.click('#bls-stop');
     await C(p, 'Het wordt heftiger'); await C(p, 'Doorgaan');
     await stopSet(p); await C(p, 'Het wordt heftiger');

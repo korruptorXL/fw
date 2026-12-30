@@ -2,12 +2,16 @@
 
 const Speech = (() => {
   const sys = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
-  /* In de Mac-app zijn er twee natuurlijke stemmen die op de Mac zelf draaien. */
+  /* In de app draaien natuurlijke stemmen op de computer zelf: Pim en Nathalie, en in het Engels Emma. */
   const bridge = window.deiningNative && window.deiningNative.tts && typeof window.deiningNative.tts.speak === 'function' ? window.deiningNative.tts : null;
-  const NATURAL = bridge ? [
+  const NATURAL = !bridge ? [] : EN ? [
+    { id: 'deining:emma', key: 'emma', name: 'Emma', desc: 'woman, British' }
+  ] : [
     { id: 'deining:pim', key: 'pim', name: 'Pim', desc: 'man' },
     { id: 'deining:nathalie', key: 'nathalie', name: 'Nathalie', desc: 'vrouw, Vlaams' }
-  ] : [];
+  ];
+  /* Per taal een eigen keuze, zodat wisselen van taal je stem niet kwijtraakt. */
+  const VOICE_KEY = EN ? 'voiceEn' : 'voice';
   const ok = sys || NATURAL.length > 0;
   let voices = [];
   let onChange = null;
@@ -32,7 +36,7 @@ const Speech = (() => {
     return clamp(0.32 + 0.22 * Math.abs(Math.sin(t * 6.1)) * (0.6 + 0.4 * Math.sin(t * 1.7)) + 0.3 * Math.exp(-since * 4), 0, 1);
   }
   function load() {
-    if (sys) { try { voices = window.speechSynthesis.getVoices().filter((v) => /^nl([-_]|$)/i.test(v.lang)); } catch (e) { voices = []; } }
+    if (sys) { try { voices = window.speechSynthesis.getVoices().filter((v) => (EN ? /^en([-_]|$)/i : /^nl([-_]|$)/i).test(v.lang)); } catch (e) { voices = []; } }
     if (onChange) { try { onChange(); } catch (e) { /* niets */ } }
   }
   if (sys) {
@@ -41,14 +45,14 @@ const Speech = (() => {
   }
   /* De gekozen stem: een natuurlijke stem (Mac-app) of een stem van het systeem. */
   function currentId() {
-    const id = Settings.g().voice || '';
+    const id = Settings.g()[VOICE_KEY] || '';
     if (NATURAL.some((v) => v.id === id)) return id;
     if (voices.some((v) => v.voiceURI === id)) return id;
     return NATURAL.length ? NATURAL[0].id : (voice() ? voice().voiceURI : '');
   }
   function voice() {
-    const id = Settings.g().voice;
-    return voices.find((v) => v.voiceURI === id) || voices.find((v) => /nl[-_]NL/i.test(v.lang)) || voices[0] || null;
+    const id = Settings.g()[VOICE_KEY];
+    return voices.find((v) => v.voiceURI === id) || voices.find((v) => (EN ? /en[-_]GB/i : /nl[-_]NL/i).test(v.lang)) || voices[0] || null;
   }
   function audio() {
     if (!ctx) {
@@ -62,6 +66,7 @@ const Speech = (() => {
   }
   function stop() {
     token++;
+    if (bridge && bridge.cancel) { try { bridge.cancel(); } catch (e) { /* niets */ } }
     if (src) { try { src.onended = null; src.stop(); } catch (e) { /* niets */ } src = null; }
     if (sys) { try { window.speechSynthesis.cancel(); } catch (e) { /* niets */ } }
     if (speaking) emit(false);
@@ -81,20 +86,49 @@ const Speech = (() => {
       s.start();
     });
   }
+  /* Emma spreekt per zin: de meeste zinnen zijn vooraf gemaakt (tools/zinnen.js) en klinken dan meteen. Alleen een zin met
+     jouw eigen woorden wordt ter plekke gemaakt, terwijl de zinnen ervoor klinken. */
+  function sentences(t) { return (String(t).match(/[^.?!…]+[.?!…]+[’”)]*|[^.?!…]+$/g) || []).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x)); }
+  /* Vooraf gemaakt geluid (opus) afspelen. Bij een ander spreektempo blijft de toonhoogte gelijk. */
+  function playFile(bytes, my) {
+    return new Promise((resolve) => {
+      const c = audio();
+      if (!c || my !== token) { resolve(true); return; }
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/ogg' }));
+      const a = new Audio(url);
+      let node = null, end = false;
+      const done = (ok) => { if (end) return; end = true; if (src === h) src = null; URL.revokeObjectURL(url); try { if (node) node.disconnect(); } catch (e) { /* niets */ } resolve(ok); };
+      const h = { onended: null, stop() { a.pause(); done(true); } };
+      a.preservesPitch = true;
+      a.playbackRate = clamp(Settings.g().rate || 1, 0.5, 1.5);
+      a.onended = () => done(true);
+      a.onerror = () => done(false);
+      try { node = c.createMediaElementSource(a); node.connect(an || out); } catch (e) { /* dan rechtstreeks */ }
+      src = h;
+      a.play().catch(() => done(false));
+    });
+  }
   async function sayNatural(items, key, my) {
-    const list = items.map((x) => x.t);
+    const split = key === 'emma', list = [];
+    items.forEach((x) => { const s = split ? sentences(x.t) : [x.t]; s.forEach((t, k) => list.push({ t, i: x.i, gap: k < s.length - 1 ? (/…$/.test(t) ? 800 : 380) : split ? 650 : 320 })); });
+    if (!list.length) return;
     const speed = (Settings.g().rate || 1) * 0.92;
-    let next = bridge.speak(key, list[0], speed);
+    /* Bij Emma vragen we alles meteen aan: wat klaarligt komt direct, de rest wordt op volgorde gemaakt. */
+    const got = [];
+    const ask = (i) => { if (i < list.length && !got[i]) got[i] = Promise.resolve(bridge.speak(key, list[i].t, speed)).catch(() => null); };
+    if (split) list.forEach((_, i) => ask(i)); else ask(0);
     for (let i = 0; i < list.length; i++) {
-      let res = null;
-      try { res = await next; } catch (e) { res = null; }
+      ask(i);
+      /* Op een trage computer kan een zin met eigen woorden te laat komen. Dan leest de stem verder met de volgende. */
+      const res = split ? await Promise.race([got[i], sleep(15000).then(() => 'laat')]) : await got[i];
       if (my !== token) return;
-      if (i + 1 < list.length) next = bridge.speak(key, list[i + 1], speed);
+      ask(i + 1);
+      if (res === 'laat') continue;
       if (!res && i === 0) { saySystem(items); return; }
-      emit(true, items[i].i);
-      await play(res, my);
+      emit(true, list[i].i);
+      if (res && res.file) { if (!(await playFile(res.file, my)) && my === token && i === 0) { saySystem(items); return; } } else await play(res, my);
       if (my !== token) return;
-      if (i + 1 < list.length) await sleep(320);
+      if (i + 1 < list.length) await sleep(list[i].gap / (Settings.g().rate || 1));
     }
     if (my === token) emit(false);
   }
@@ -107,7 +141,7 @@ const Speech = (() => {
         u.onstart = () => { if (my === token) emit(true, i); };
         u.onboundary = () => { bump = performance.now(); };
         if (k === items.length - 1) u.onend = () => { if (my === token) emit(false); };
-        u.lang = v ? v.lang : 'nl-NL';
+        u.lang = v ? v.lang : LOCALE;
         if (v) u.voice = v;
         u.rate = Settings.g().rate || 1;
         window.speechSynthesis.speak(u);
@@ -130,7 +164,7 @@ const Speech = (() => {
     const nat = NATURAL.find((v) => v.id === currentId());
     if (!nat || warmed === nat.key) return;
     warmed = nat.key;
-    try { bridge.speak(nat.key, 'Hallo.', 1).catch(() => { warmed = ''; }); } catch (e) { warmed = ''; }
+    try { bridge.warm(nat.key); } catch (e) { warmed = ''; }
   }
   function unlock() {
     if (NATURAL.length) { audio(); warm(); }
@@ -139,7 +173,7 @@ const Speech = (() => {
   }
   /* Zou say() nu echt voorlezen? */
   const willSpeak = () => ok && !!Settings.g().speech;
-  return { ok, natural: NATURAL, say, stop, level, willSpeak, onState: (f) => { listener = f; }, speaking: () => speaking, unlock, warm, load, currentId, voices: () => voices, onVoices: (f) => { onChange = f; } };
+  return { ok, natural: NATURAL, key: VOICE_KEY, say, stop, level, willSpeak, onState: (f) => { listener = f; }, speaking: () => speaking, unlock, warm, load, currentId, voices: () => voices, onVoices: (f) => { onChange = f; } };
 })();
 
 /* Paneel onderin voor keuzes en bevestigingen (de sandbox kent geen confirm()). */
@@ -177,16 +211,18 @@ const Sheet = (() => {
 
 const SCALES = {
   sud: {
-    aria: 'Hoe storend, van 0 tot 10', low: '0 neutraal', high: '10 het ergste',
-    word: (v) => (v === 0 ? 'neutraal' : v <= 2 ? 'een beetje' : v <= 4 ? 'merkbaar' : v <= 6 ? 'behoorlijk' : v <= 8 ? 'erg' : 'heel erg')
+    aria: 'Hoe storend, van 0 tot 10', low: (EN ? '0 neutral' : '0 neutraal'), high: '10 het ergste',
+    word: (v) => (EN
+      ? (v === 0 ? 'neutral' : v <= 2 ? 'a little' : v <= 4 ? 'noticeable' : v <= 6 ? 'quite a lot' : v <= 8 ? 'very' : 'extremely')
+      : (v === 0 ? 'neutraal' : v <= 2 ? 'een beetje' : v <= 4 ? 'merkbaar' : v <= 6 ? 'behoorlijk' : v <= 8 ? 'erg' : 'heel erg'))
   },
   voc: {
     aria: 'Hoe waar, van 1 tot 7', low: '1 helemaal niet waar', high: '7 helemaal waar',
     word: (v) => ['', 'helemaal niet waar', 'nauwelijks waar', 'een beetje waar', 'half waar', 'grotendeels waar', 'bijna helemaal waar', 'helemaal waar'][v] || ''
   },
   stress: {
-    aria: 'Spanning, van 0 tot 10', low: '0 ontspannen', high: '10 heel gespannen',
-    word: (v) => (v === 0 ? 'helemaal ontspannen' : v <= 2 ? 'ontspannen' : v <= 4 ? 'een beetje gespannen' : v <= 6 ? 'gespannen' : v <= 8 ? 'erg gespannen' : 'heel erg gespannen')
+    aria: 'Spanning, van 0 tot 10', low: (EN ? '0 relaxed' : '0 ontspannen'), high: '10 heel gespannen',
+    word: (v) => (v === 0 ? 'helemaal ontspannen' : v <= 2 ? (EN ? 'relaxed' : 'ontspannen') : v <= 4 ? 'een beetje gespannen' : v <= 6 ? (EN ? 'tense' : 'gespannen') : v <= 8 ? 'erg gespannen' : 'heel erg gespannen')
   }
 };
 

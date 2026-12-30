@@ -408,8 +408,8 @@ function ctlColor(p) {
 }
 const FMT = {
   size: (v) => v + ' px', glow: (v) => v + '%', width: (v) => v + '%',
-  offsetY: (v) => (+v === 0 ? 'midden' : v < 0 ? 'hoger' : 'lager'),
-  edgePause: (v) => (+v === 0 ? 'geen' : v + ' ms'), brightness: (v) => v + '%',
+  offsetY: (v) => (+v === 0 ? (EN ? 'centre' : 'midden') : v < 0 ? (EN ? 'higher' : 'hoger') : (EN ? 'lower' : 'lager')),
+  edgePause: (v) => (+v === 0 ? (EN ? 'none' : 'geen') : v + ' ms'), brightness: (v) => v + '%',
   pitch: (v) => v + ' Hz', length: (v) => v + ' ms', volume: (v) => v + '%', stereo: (v) => v + '%',
   ambientVolume: (v) => v + '%', hapticMs: (v) => v + ' ms'
 };
@@ -447,7 +447,7 @@ function renderProfile(body, name) {
     '<div class="set-controls">' +
     '<section class="set-sec"><h2>Voorinstellingen</h2><div class="presets">' +
     presets.map((x, i) => '<button type="button" class="preset" data-preset="' + i + '"><b>' + esc(x.name) + '</b><span>' + esc(x.desc) + '</span></button>').join('') + '</div></section>' +
-    '<section class="set-sec"><h2>Beeld</h2>' +
+    '<section class="set-sec"><h2>' + (EN ? 'Visuals' : 'Beeld') + '</h2>' +
     ctlSeg('mode', 'Weergave', OPT.mode, p) + ctlSeg('shape', 'Vorm', OPT.shape, p) + ctlColor(p) +
     ctlRange('size', 'Grootte', 16, 120, 2, p, FMT.size) + ctlRange('glow', 'Gloed', 0, 100, 5, p, FMT.glow) +
     ctlSeg('path', 'Pad', OPT.path, p) + ctlSeg('motion', 'Beweging', OPT.motion, p) +
@@ -557,10 +557,20 @@ function voiceOptions(voices) {
   const opt = (value, label) => '<option value="' + esc(value) + '"' + (value === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
   const nat = Speech.natural.map((v) => opt(v.id, v.name + ' (' + v.desc + ')')).join('');
   const sys = voices.map((v) => opt(v.voiceURI, v.name + ' (' + v.lang + ')')).join('');
-  if (nat) return '<optgroup label="Natuurlijke stemmen">' + nat + '</optgroup>' + (sys ? '<optgroup label="Stemmen van je Mac">' + sys + '</optgroup>' : '');
+  if (nat) return '<optgroup label="Natuurlijke stemmen">' + nat + '</optgroup>' + (sys ? '<optgroup label="Stemmen van je ' + (ON_MAC ? 'Mac' : 'computer') + '">' + sys + '</optgroup>' : '');
   return sys || '<option value="">Standaardstem</option>';
 }
 
+/* Van taal wisselen: bewaren en de app opnieuw laden. Lukt dat niet (sommige weergaven), dan vraagt de app het aan jou. */
+function switchLang(l) {
+  if (l === LANG) return;
+  Speech.stop();
+  if (!Store.set('lang', l)) return;
+  try { sessionStorage.setItem('deining.langBack', App.view); } catch (e) { /* niets */ }
+  if (window.deiningNative && window.deiningNative.lang) window.deiningNative.lang(l);
+  setTimeout(() => { const m = $('#lang-msg'); if (m) m.textContent = l === 'en' ? 'Reload the page to see Deining in English.' : 'Laad de pagina opnieuw om Deining in het Nederlands te zien.'; }, 1500);
+  try { location.reload(); } catch (e) { /* de melding hierboven */ }
+}
 function padStatus() {
   if (!Pad.supported()) return 'Deze browser kan geen controller aansturen.';
   const n = Pad.name();
@@ -574,12 +584,16 @@ function renderGeneral(body) {
   const nJ = Journal.all().length;
   body.innerHTML =
     '<div class="gen">' +
+    '<section class="set-sec"><h2>Taal / Language</h2><div class="ctl"><div class="seg" role="group" aria-label="Taal / Language">' +
+    [['nl', 'Nederlands'], ['en', 'English']].map(([k, n]) => '<button type="button" lang="' + k + '" data-lang="' + k + '" aria-pressed="' + (LANG === k) + '">' + n + '</button>').join('') + '</div><p class="hint" id="lang-msg" role="status"></p></div></section>' +
     '<section class="set-sec"><h2>Voorlezen</h2>' +
     (Speech.ok
       ? ctlToggle('speech', 'Laat de begeleider de tekst voorlezen', g) +
         '<div class="ctl"><label class="ctl-label" for="gen-voice"><span>Stem</span></label><select id="gen-voice">' + voiceOptions(voices) + '</select>' +
         (Speech.natural.length
-          ? '<p class="hint">Pim en Nathalie zijn natuurlijke stemmen die op deze Mac zelf draaien, zonder internet. De stemmen van je Mac kun je ook kiezen.</p>'
+          ? '<p class="hint">' + (EN
+            ? 'Emma is a natural British voice that runs on this computer itself, without the internet. You can also choose one of your computer’s own voices.'
+            : 'Pim en Nathalie zijn natuurlijke stemmen die op deze ' + (ON_MAC ? 'Mac' : 'computer') + ' zelf draaien, zonder internet. De stemmen van je ' + (ON_MAC ? 'Mac' : 'computer') + ' kun je ook kiezen.') + '</p>'
           : voices.length ? '' : '<p class="hint">Deze browser heeft geen Nederlandse stem gemeld. Voorlezen gebruikt dan de standaardstem.</p>') + '</div>' +
         ctlRange('rate', 'Spreektempo', 0.7, 1.3, 0.05, g, (v) => Math.round(v * 100) + '%') +
         '<div class="ctl"><button type="button" class="btn ghost sm" id="gen-try-voice">Probeer de stem</button></div>'
@@ -596,7 +610,7 @@ function renderGeneral(body) {
     '<p class="hint">Met de schelp op het beginscherm hoor je waar je bent: golven en een meeuw overdag, een belboei in het donker, krekels op zomeravonden en regen als het regent. Dat geldt voor één keer. Zet je dit aan, dan klinkt het steeds als je Deining opent, vanaf je eerste tik. In een overzicht van onderzoek hielpen natuurgeluiden tegen stress en ergernis: <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8040792" target="_blank" rel="noopener">Buxton e.a. 2021</a>.</p></section>' +
     /* 1.6.0: voelen met een gamecontroller */
     '<section class="set-sec"><h2>Voelen</h2>' + ctlToggle('pad', 'Trillen met een gamecontroller', g) +
-    '<p class="hint">Houd een Xbox- of PlayStation-controller in twee handen. Bij elke tik trilt hij afwisselend links en rechts, zoals de tappers van een therapeut. Werkt ook met je ogen dicht. Niet elke browser ondersteunt dit; in Chrome, Edge en de Mac-app lukt het meestal.</p>' +
+    '<p class="hint">Houd een Xbox- of PlayStation-controller in twee handen. Bij elke tik trilt hij afwisselend links en rechts, zoals de tappers van een therapeut. Werkt ook met je ogen dicht. Niet elke browser ondersteunt dit; in Chrome, Edge en de app lukt het meestal.</p>' +
     '<p class="hint" id="pad-status">' + padStatus() + '</p>' +
     ctlRange('padStrength', 'Sterkte', 0.1, 1, 0.05, g, (v) => Math.round(v * 100) + '%') +
     ctlToggle('padSwap', 'Links en rechts omdraaien', g) +
@@ -628,6 +642,7 @@ function renderGeneral(body) {
       if (key === 'living') document.documentElement.classList.toggle('still', !livingOn());
       return;
     }
+    if (b.dataset.lang) { switchLang(b.dataset.lang); return; }
     if (b.id === 'pad-try') {
       const st = $('#pad-status', body);
       if (!Pad.pad()) { st.textContent = 'Geen controller gevonden. Sluit hem aan en druk op een knop, dan ziet de app hem.'; return; }
@@ -659,7 +674,7 @@ function renderGeneral(body) {
     if (t.id === 'set-rate') { g.rate = +t.value; $('#out-rate').textContent = Math.round(g.rate * 100) + '%'; Settings.save(); }
   };
   body.onchange = (e) => {
-    if (e.target.id === 'gen-voice') { g.voice = e.target.value; Settings.save(); Speech.stop(); Speech.warm(); }
+    if (e.target.id === 'gen-voice') { g[Speech.key] = e.target.value; Settings.save(); Speech.stop(); Speech.warm(); }
   };
 }
 
@@ -668,11 +683,11 @@ function summaryLine(recent, avg) {
   const nE = recent.filter((e) => e.kind === 'emdr').length, nR = recent.filter((e) => e.kind === 'rust').length;
   const parts = [];
   if (nE) parts.push(nE + ' keer verwerken');
-  if (nR) parts.push(nR + (nR === 1 ? ' rustoefening' : ' rustoefeningen'));
+  if (nR) parts.push(nR + (nR === 1 ? (EN ? ' calming exercise' : ' rustoefening') : (EN ? ' calming exercises' : ' rustoefeningen')));
   let line = 'De afgelopen 30 dagen: ' + parts.join(' en ') + '.';
   if (avg != null) {
     const r = Math.round(avg * 10) / 10;
-    const txt = (Number.isInteger(r) ? String(r) : r.toFixed(1).replace('.', ','));
+    const txt = (Number.isInteger(r) ? String(r) : EN ? r.toFixed(1) : r.toFixed(1).replace('.', ','));
     line += r > 0 ? ' Gemiddeld zakte je spanning ' + txt + (r === 1 ? ' punt.' : ' punten.') : r < 0 ? ' Gemiddeld steeg je spanning wat. Kijk bij Hulp wanneer het verstandig is om hulp te zoeken.' : ' Gemiddeld bleef je spanning gelijk.';
   }
   return line;
@@ -730,13 +745,13 @@ function renderJournal(root) {
   const rs = recent.filter((e) => e.kind === 'rust' && e.before != null && e.after != null);
   const drops = em.map((e) => e.sudStart - e.sudEnd).concat(rs.map((e) => e.before - e.after));
   const avg = drops.length ? drops.reduce((x, y) => x + y, 0) / drops.length : null;
-  const statusWord = { afgerond: 'afgerond', 'niet afgerond': 'zorgvuldig afgesloten, nog niet klaar', gestopt: 'gestopt' };
+  const statusWord = { afgerond: EN ? 'finished' : 'afgerond', 'niet afgerond': 'zorgvuldig afgesloten, nog niet klaar', gestopt: EN ? 'stopped' : 'gestopt' };
   const items = all.map((e) => {
     const when = fmtShort(e.startedAt) + ', ' + fmtTime(e.startedAt);
     if (e.kind === 'emdr') {
       const det = [];
       if (e.type === 'flashforward' && e.ff && e.ff.length) det.push(['Ergste scenario', e.ff[e.ff.length - 1]]);
-      if (e.image) det.push(['Beeld', e.image]);
+      if (e.image) det.push([EN ? 'Image' : 'Beeld', e.image]);
       (e.moments || []).forEach((m) => det.push(['Ook verwerkt', (m.image || 'nog een moment') + ' (' + (m.start ?? '?') + ' naar ' + (m.end ?? '?') + ')']));
       if (e.nc) det.push(['Negatieve gedachte', e.nc]);
       if (e.pc) det.push(['Helpende gedachte', e.pc + (e.vocStart != null ? ' (' + e.vocStart + ' naar ' + (e.vocEnd ?? '?') + ' van 7)' : '')]);
@@ -759,7 +774,7 @@ function renderJournal(root) {
         (e.sudStart != null ? '<button type="button" class="link-btn j-ov" data-ov-of="' + esc(e.id) + '">Overzicht maken</button>' : '') +
         '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
     }
-    return '<li class="j-item rust"><div class="j-top"><span>' + esc(when) + '</span><span>Tot rust komen</span></div><h3>' + esc(e.name || 'Oefening') + '</h3>' +
+    return '<li class="j-item rust"><div class="j-top"><span>' + esc(when) + '</span><span>Tot rust komen</span></div><h3>' + esc(exName(e)) + '</h3>' +
       seaTile([e.before, e.after], 10, e.id, e.animal) + dumbbell(e.before, e.after, 10, 'Spanning') + (e.note ? '<p class="j-note">' + esc(e.note) + '</p>' : '') +
       '<button type="button" class="link-btn j-del" data-del="' + esc(e.id) + '">Verwijderen</button></li>';
   }).join('');
@@ -841,7 +856,7 @@ function renderHelp(root) {
     src.map(([t, d, u]) => '<li>' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t)) + '<span>' + esc(d) + '</span></li>').join('') +
     '</ul><p class="hint">De instellingen volgen wat gangbare EMDR-apps bieden: vorm, kleur, grootte, pad, lichtbalk, twee lichten, tonen met stereo, achtergrondgeluid, trillen, tempo, setlengte en presets.</p></article>' +
     '<article><h2>Over Deining</h2><p>Alles wat je invult blijft in deze browser, op dit apparaat. Deining verstuurt niets. Wis je de browsergegevens, dan is het weg. Bij Instellingen, Algemeen kun je een reservekopie bewaren en terugzetten.</p>' +
-    (Speech.natural.length ? '<p class="hint">Voorlezen met de natuurlijke stemmen Pim en Nathalie gebeurt op deze Mac zelf. De stemmen zijn gemaakt met vrij te gebruiken opnames (CC0). De spraak komt van sherpa-onnx (Apache-2.0) met espeak-ng (GPL-3.0) voor de uitspraak, in een apart hulpprogramma. De licenties en bronnen staan in de app, in de map Resources/voices/LICENSES.</p>' : '') +
+    (Speech.natural.length ? '<p class="hint">Voorlezen met de natuurlijke stemmen Pim en Nathalie gebeurt op deze computer zelf. De stemmen zijn gemaakt met vrij te gebruiken opnames (CC0). De spraak komt van sherpa-onnx (Apache-2.0) met espeak-ng (GPL-3.0) voor de uitspraak, in een apart hulpprogramma. De licenties en bronnen staan in de app, in de map resources/voices/LICENSES.</p>' : '') +
     '<p><button type="button" class="link-btn" data-go="disclaimer">Lees de uitleg en voorwaarden opnieuw</button></p>' + poweredBy('in-help') + '</article>' +
     '</div></section>';
 }
@@ -870,8 +885,10 @@ function renderDisclaimer(root, params) {
       ? '<label class="check accept" for="disc-ok"><input type="checkbox" id="disc-ok"><span>Ik heb dit gelezen en begrijp dat Deining geen therapie is.</span></label>' +
         '<div class="disc-go"><button type="button" class="btn primary" id="disc-go" disabled>Akkoord, verder</button></div>'
       : '<div class="disc-go"><button type="button" class="btn primary" data-go="home">Terug naar het begin</button></div>') +
+    (first ? '<p class="disc-lang"><button type="button" class="link-btn" id="disc-lang" lang="' + (EN ? 'nl' : 'en') + '">' + (EN ? 'Liever in het Nederlands' : 'Switch to English') + '</button></p>' : '') +
     '<div class="disc-brand">' + poweredBy() + '</div>' +
     '</div></section>';
+  if (first) $('#disc-lang', root).addEventListener('click', () => switchLang(EN ? 'nl' : 'en'));
   const dx = $('#disc-ex');
   if (dx) dx.addEventListener('click', () => Sheet.open({ title: 'Waar is het voor?', html: examplesSheetHtml(), options: [{ label: 'Terug', value: null, kind: 'primary' }] }));
   if (first) {

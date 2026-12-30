@@ -83,6 +83,7 @@ const Tide = {
   },
   text(d = kustNow()) {
     const t = this.turn(d), at = t ? t.getHours() + '.' + String(t.getMinutes() - (t.getMinutes() % 10)).padStart(2, '0') : '';
+    if (EN) return this.ebb(d) > 0 ? 'The tide is out now' + (at ? ', until about ' + at.replace('.', ':') + '.' : '.') : 'The tide is in now.' + (at ? ' It goes out again at about ' + at.replace('.', ':') + '.' : '');
     return this.ebb(d) > 0 ? 'Nu is het eb' + (at ? ', tot ongeveer ' + at + ' uur.' : '.') : 'Nu is het vloed.' + (at ? ' Vanaf ongeveer ' + at + ' uur is het weer eb.' : '');
   }
 };

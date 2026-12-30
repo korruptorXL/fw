@@ -142,7 +142,7 @@ const T = {
   strongGo: 'Je zit in de trein. Laat het voorbijtrekken.',
   big: ['Goed dat je dit opmerkt.', 'Komt er een oudere of grotere herinnering op, dan gaat dit verder dan een klein voorval. Daar verdien je goede begeleiding bij, van een therapeut.', 'Ik raad je aan om nu rustig af te sluiten.'],
   bigOptions: [
-    { value: 'close', label: 'Rustig afsluiten', hint: 'aanbevolen' },
+    { value: 'close', label: 'Rustig afsluiten', hint: (EN ? 'recommended' : 'aanbevolen') },
     { value: 'back', label: 'Het was maar een flits', hint: 'terug naar het oorspronkelijke voorval' }
   ],
   pause: ['Even pauze. Wat heb je nodig?'],
@@ -256,8 +256,18 @@ function poweredBy(cls) {
     '<img class="powered-logo" src="' + BRAND_LOGO + '" alt="Incentiv medisch advies" width="129" height="30"></div>';
 }
 
-const CRISIS_HTML =
-  '<p><b>Denk je aan zelfmoord?</b> Praat erover. Je hoeft het niet alleen te doen.</p>' +
+/* De Engelse nummers dekken Nederland, België, het VK en Ierland; voor elders staat er een wereldwijde gids. */
+const CRISIS_HTML = EN
+  ? '<p><b>Are you thinking about suicide?</b> Talk to someone about it. You don’t have to do this alone.</p>' +
+  '<ul class="crisis-list">' +
+  '<li>The Netherlands: call <b>113</b>, or <b>0800-0113</b> (free), or chat on <a href="https://www.113.nl/english" target="_blank" rel="noopener">113.nl</a>. Day and night.</li>' +
+  '<li>Belgium: call <b>1813</b>, or see <a href="https://www.zelfmoord1813.be" target="_blank" rel="noopener">zelfmoord1813.be</a>.</li>' +
+  '<li>UK and Ireland: call Samaritans, free, on <b>116 123</b>. Day and night.</li>' +
+  '<li>Anywhere else: find a helpline in your country on <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>.</li>' +
+  '<li>In immediate danger: call <b>112</b>, or <b>999</b> in the UK.</li>' +
+  '<li>For other worries: your GP, or the out-of-hours GP service.</li>' +
+  '</ul>'
+  : '<p><b>Denk je aan zelfmoord?</b> Praat erover. Je hoeft het niet alleen te doen.</p>' +
   '<ul class="crisis-list">' +
   '<li>Bel <b>113</b> of gratis <b>0800-0113</b>, of chat via <a href="https://www.113.nl" target="_blank" rel="noopener">113.nl</a>. Dag en nacht bereikbaar.</li>' +
   '<li>In België: bel <b>1813</b> of kijk op <a href="https://www.zelfmoord1813.be" target="_blank" rel="noopener">zelfmoord1813.be</a>.</li>' +
@@ -266,8 +276,13 @@ const CRISIS_HTML =
   '</ul>';
 
 /* 1.8.0: als er echt gevaar dreigt, gaat hulp voor verwerken. */
-const SAFETY_HTML =
-  '<ul class="crisis-list">' +
+const SAFETY_HTML = EN
+  ? '<ul class="crisis-list">' +
+  '<li>In immediate danger: call <b>112</b>, or <b>999</b> in the UK.</li>' +
+  '<li>Violence or threats at home, or from someone you know. The Netherlands: Veilig Thuis, <b>0800-2000</b> (free). Belgium: <b>1712</b>. UK: National Domestic Abuse Helpline, <b>0808 2000 247</b> (free). Elsewhere: look for the domestic abuse helpline in your country.</li>' +
+  '<li>Threats or stalking: report it to the police, or ask them for advice.</li>' +
+  '</ul>'
+  : '<ul class="crisis-list">' +
   '<li>In direct gevaar: bel <b>112</b>.</li>' +
   '<li>Geweld of dreiging thuis, of door iemand die je kent: bel Veilig Thuis, gratis <b>0800-2000</b>. Dag en nacht bereikbaar.</li>' +
   '<li>In België: bel <b>1712</b> bij vragen over geweld, of <b>112</b> bij direct gevaar.</li>' +

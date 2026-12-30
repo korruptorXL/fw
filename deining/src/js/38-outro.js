@@ -293,7 +293,7 @@ const Outro = (() => {
     lineEl.textContent = o.line || '';
     lineEl.classList.remove('show'); skipEl.classList.remove('show');
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    skipEl.textContent = (coarse ? 'Tik' : 'Klik') + ' om verder te gaan';
+    skipEl.textContent = (coarse ? (EN ? 'Tap' : 'Tik') : 'Klik') + ' om verder te gaan';
     el.classList.toggle('is-night', night);
     el.hidden = false;
     scene.resize();

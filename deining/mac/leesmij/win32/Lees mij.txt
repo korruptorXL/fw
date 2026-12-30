@@ -1,0 +1,84 @@
+﻿Deining voor Windows, versie 1.9.0 (Intel of AMD, 64 bit, Windows 10 of 11)
+
+STARTEN (geen installatie nodig)
+1. Klik met de rechtermuisknop op het zip-bestand en kies "Alles uitpakken".
+   Start Deining niet vanuit de zip zelf, dat werkt niet.
+2. Open de uitgepakte map "Deining" en dubbelklik op Deining.exe.
+
+DE EERSTE KEER OPENEN
+Deining is niet ondertekend. Windows laat daarom een blauw venster zien:
+"Windows heeft uw pc beschermd", met een onbekende uitgever.
+- Klik op "Meer informatie" en dan op "Toch uitvoeren". Dat hoeft maar één keer.
+- Is er geen knop "Toch uitvoeren", of blokkeert Slim app-beheer de app, dan
+  staat Windows of je werkgever niet-ondertekende apps niet toe.
+
+SNEL BIJ EEN OEFENING
+- Klik met rechts op het Deining-icoon naast de klok, of op Deining in de
+  taakbalk. Het menu van de app zelf komt tevoorschijn met de Alt-toets.
+
+WEGHALEN
+- Verwijder de map. Je gegevens staan in %APPDATA%\Deining; verwijder die map
+  ook als je alles kwijt wilt. Maak eerst een reservekopie als je twijfelt.
+
+TAAL
+- Deining is er in het Nederlands en het Engels. Bij de eerste start volgt de
+  app de taal van je computer. Gebruikte je Deining al, dan blijft hij
+  Nederlands. Wisselen: Instellingen > Algemeen > Taal / Language. Je
+  gegevens blijven staan. Wat je zelf hebt getypt, wordt niet vertaald.
+
+VOORLEZEN MET EEN NATUURLIJKE STEM
+- Deining kan de begeleiding voorlezen. Zet dat aan met het luidsprekertje
+  tijdens een oefening, of via Instellingen > Algemeen > Voorlezen.
+- Kies daar een stem: Pim (man) of Nathalie (vrouw, Vlaams). Deze stemmen
+  draaien op de computer zelf, zonder internet. De Nederlandse stemmen van
+  Windows kun je ook kiezen.
+- In het Engels leest Emma voor (vrouw, Brits).
+- De eerste zin kan een paar seconden op zich laten wachten; daarna gaat
+  het vlot.
+
+ADEMHALING BIJ DE RUSTOEFENINGEN
+- Kies je bij Vrij ontspannen voor ademhalingsbegeleiding, dan hoef je niets
+  te lezen: adem in als de wolken samenkomen, en uit als ze wegwaaien.
+- Een zachte toon geeft elke wissel aan: omhoog om in te ademen, omlaag om
+  uit te ademen. Staat voorlezen aan, dan zegt de stem het de eerste drie
+  keer mee.
+
+DE ZEE BOVENIN
+- Tijdens een oefening volgt de zee bovenin je spanningscijfer. Schuif je
+  naar een hoog cijfer, dan wordt de zee ruwer en de lucht donkerder. Bij
+  een laag cijfer wordt het water glad en warm.
+- Na het afronden komt de zon even op boven rustig water. Na zorgvuldig
+  afsluiten is het nacht en komt de maan op. Tik of klik om meteen verder
+  te gaan.
+
+- Het bootje bovenin vaart mee met de stappen van je sessie. Soms zie je bij
+  het afronden dolfijnen of een walvis. Dat hangt nooit af van je cijfer.
+
+HET BEGINSCHERM
+- Soms is er mist, een bui of een regenboog. Dat weer is verzonnen uit de
+  datum. Je eigen plek aan de horizon laat het seizoen zien.
+- Bij eb ligt er zand onder de zee. Schrijf erin met de muis. De golven vegen
+  het weg, en het wordt nergens bewaard.
+- 's Avonds staat er soms een licht in de verte. Klik een ritme in de lucht en
+  het antwoordt.
+- Klik op Luister om te horen waar je bent. Standaard is het stil.
+
+NEERLEGGEN EN SEINTJES
+- Zit je iets dwars en heb je nu geen tijd? Kies op het beginscherm voor nu
+  neerleggen. Deining vraagt er na drie dagen naar.
+- De momenten om terug te kijken kun je in je agenda zetten.
+- Bij Instellingen > Algemeen > Seintje kun je een melding aanzetten. Die komt
+  bij het Deining-icoon naast de klok, met een stip op de taakbalk.
+
+OVERZICHT EN RESERVEKOPIE
+- In het logboek maak je een overzicht als pdf, voor je huisarts of therapeut.
+  Je kiest zelf wat erin staat.
+- Bij Instellingen > Algemeen > Bewaarde gegevens kun je een reservekopie
+  bewaren en terugzetten. Zo neem je je gegevens ook mee van je Mac
+  of de webversie naar deze computer. Het bestand is niet versleuteld, dus bewaar het goed.
+
+GOED OM TE WETEN
+- Alles wat je invult blijft op deze computer. Er wordt niets verstuurd.
+- Gebruik een koptelefoon voor de tonen links en rechts.
+- Deining werkt ook zonder internet.
+- Deining is geen therapie. Lees de uitleg in de app.

@@ -1,3 +1,25 @@
+/* ---------- Taal ----------
+   Eén app, twee talen. De teksten staan in de broncode in het Nederlands. Bij het bouwen zet tools/vertaal.js er het
+   Engels naast (zie src/i18n/en.json). De taal ligt vast zolang de pagina open is; wisselen laadt de app opnieuw.
+   Eerste keer: de taal van het apparaat. Wie al gegevens van voor 1.9 heeft, houdt Nederlands. */
+const LANG = (() => {
+  if (window.DEINING_LANG) return window.DEINING_LANG === 'en' ? 'en' : 'nl'; /* voor de tests */
+  let v = null, old = false;
+  try {
+    v = JSON.parse(localStorage.getItem('deining.lang') || 'null');
+    old = ['accepted', 'settings', 'journal'].some((k) => localStorage.getItem('deining.' + k) != null);
+  } catch (e) { v = null; }
+  if (v !== 'nl' && v !== 'en') {
+    v = old || /^nl/i.test(navigator.language || 'nl') ? 'nl' : 'en';
+    try { localStorage.setItem('deining.lang', JSON.stringify(v)); } catch (e) { /* niets */ }
+  }
+  return v;
+})();
+const EN = LANG === 'en';
+const LOCALE = EN ? 'en-GB' : 'nl-NL';
+/* Hoe heet het apparaat in de tekst? Alleen in de app zelf doet dat ertoe. */
+const ON_MAC = !!(window.deiningNative && window.deiningNative.mac);
+
 /* ---------- Hulpfuncties ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -86,12 +108,12 @@ const Haptics = {
   buzz(ms) { try { if (this.supported) navigator.vibrate(ms); } catch (e) { /* niets */ } }
 };
 
-const fmtDay = (ts) => new Date(ts).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-const fmtShort = (ts) => new Date(ts).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const fmtDay = (ts) => new Date(ts).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = (ts) => new Date(ts).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 /* Een dag als 'jjjj-mm-dd' in de eigen tijdzone (voor de datum van een flashforward). */
 function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const isDayKey = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s + 'T12:00:00').getTime());
-const fmtTime = (ts) => new Date(ts).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
 /* Kleuren */
 function hexRgb(hex) {

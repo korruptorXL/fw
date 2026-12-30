@@ -25,6 +25,9 @@ function pairPC(nc) {
    gedachten in het protocol vast (Ten Broeke, De Jongh & Hornsveld, 2025, p. 2-3). Van allebei mag je afwijken. */
 const FF_NC = 'Ik ben machteloos';
 const FF_PC = 'Ik kan het aan';
+/* De vaste gedachten, in welke taal ze ook bewaard zijn. */
+const isFixedNC = (t) => /^(ik ben machteloos|i am powerless)$/i.test(String(t || '').trim());
+const isFixedPC = (t) => /^(ik kan het aan|i can handle it)$/i.test(String(t || '').trim());
 const isFF = (s) => s.type === 'flashforward';
 /* De helpende gedachte die bij de negatieve past; bij een flashforward altijd dezelfde. */
 const suggestPC = (s) => (isFF(s) ? FF_PC : pairPC(s.nc));
@@ -89,7 +92,7 @@ function pcProfile(s) {
   p.countdown = 0;
   return p;
 }
-const pcSet = (s) => ({ profile: pcProfile(s), tag: 'kort', countdown: 0 });
+const pcSet = (s) => ({ profile: pcProfile(s), tag: (EN ? 'short' : 'kort'), countdown: 0 });
 /* 1.7.0: na wegdrijven een korte, lichtere set: 6 keer heen en weer op drie kwart van het tempo, zonder extra taak
    en zonder de spanning op te zoeken. */
 function lightProfile(s) {
@@ -121,7 +124,7 @@ async function runSet(s, instruction, opts = {}) {
   const two = !!opts.arousal && emdr2On();
   const cycles = opts.cycles || (two ? Math.max(6, Math.round((EMDR2_SECONDS * p.bpm) / 120)) : p.cycles);
   const tags = [];
-  if (opts.tag) tags.push(opts.tag); else if (s.heavier && !opts.profile) tags.push('zwaarder');
+  if (opts.tag) tags.push(opts.tag); else if (s.heavier && !opts.profile) tags.push((EN ? 'harder' : 'zwaarder'));
   if (task) tags.push('met taak');
   const res = await BLS.run({
     mood, profile: p, cycles, instruction: (instruction || followText(p)) + (task ? ' ' + TASK_TEXT : ''),
@@ -728,7 +731,7 @@ async function flashDanger() {
 /* De vaste negatieve gedachte. Roept hij weinig op, dan mag er een zin komen die de spanning wel laat stijgen. */
 async function flashNC(s) {
   for (;;) {
-    const own = s.nc && s.nc !== FF_NC;
+    const own = s.nc && !isFixedNC(s.nc);
     const r = await ask({
       text: ['Kijk naar dat beeld, en zeg in gedachten: {nc}.', own ? 'Voel je de spanning die erbij hoort?' : 'Die zin past bijna altijd bij een beeld van iets wat nog moet komen: het beeld heeft je in zijn greep. Voel je de spanning die erbij hoort?'],
       vars: { nc: own ? s.nc : FF_NC },
@@ -1139,7 +1142,7 @@ async function choosePC(s) {
 async function install(s) {
   phase(4);
   Session.light(0.8, 0);
-  const fixed = isFF(s) && s.pc === FF_PC;
+  const fixed = isFF(s) && isFixedPC(s.pc);
   const r = await ask({
     text: [(isFF(s) ? 'Het ergste beeld heeft zijn lading verloren.' : 'De spanning is gezakt.') + ' Nu versterken we de helpende gedachte. De sets zijn nu kort: een paar seconden, op hetzelfde tempo als net.',
       fixed ? 'De woorden zijn: {pc}. Ook als het moeilijk wordt. Passen ze, of zeg je het liever anders?'
@@ -1265,7 +1268,7 @@ async function futureTemplate(s) {
   s.future = ok ? 'goed' : 'deels';
   saveDraft(s);
   /* Een eigen helpende zin gaat ook hier voor. */
-  const words = isFF(s) && s.pc && s.pc !== FF_PC ? s.pc : STILL_WORDS;
+  const words = isFF(s) && s.pc && !isFixedPC(s.pc) ? s.pc : STILL_WORDS;
   await ask({
     text: [ok ? 'Mooi.' : 'Er blijft nog wat spanning bij. Dat mag: een beetje hoort bij iets nieuws.', 'Kies nu één beeld uit het filmpje: jij, terwijl je het doet. Zet het stil, en zeg erbij: {words}.', 'Druk op Start voor één korte set.'],
     vars: { words }, actions: [A.start()]

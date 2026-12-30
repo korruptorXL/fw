@@ -165,7 +165,7 @@ const Pdf = (() => {
     /* Het bestand: objecten, dan de tabel met hun plek. */
     const obj = [];
     const N = pages.length, first = 5;
-    obj[1] = '<< /Type /Catalog /Pages 2 0 R /Lang (nl-NL) /ViewerPreferences << /DisplayDocTitle true >> >>';
+    obj[1] = '<< /Type /Catalog /Pages 2 0 R /Lang (' + LOCALE + ') /ViewerPreferences << /DisplayDocTitle true >> >>';
     obj[2] = '<< /Type /Pages /Count ' + N + ' /Kids [' + pages.map((_, i) => first + i * 2 + ' 0 R').join(' ') + '] >>';
     obj[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
     obj[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
@@ -188,10 +188,10 @@ const Pdf = (() => {
 })();
 
 /* ---- Wat er in het overzicht komt ---- */
-const longDate = (ts) => new Date(ts).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
-const STATUS_WORD = { afgerond: 'afgerond', 'niet afgerond': 'zorgvuldig afgesloten, nog niet klaar', gestopt: 'tussendoor gestopt' };
+const longDate = (ts) => new Date(ts).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+const STATUS_WORD = { afgerond: EN ? 'finished' : 'afgerond', 'niet afgerond': 'zorgvuldig afgesloten, nog niet klaar', gestopt: 'tussendoor gestopt' };
 const EVENT_WORD = { goed: 'ging goed, of goed genoeg', mis: 'er ging iets mis', niet: 'ging niet door' };
-const STEP_WORD = { ja: 'gelukt', deels: 'een beetje gelukt', nee: 'nog niet gelukt' };
+const STEP_WORD = { ja: EN ? 'done' : 'gelukt', deels: 'een beetje gelukt', nee: 'nog niet gelukt' };
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 const keyDate = (k) => longDate(new Date(k + 'T12:00:00').getTime());
 /* Alle cijfers van een sessie, met het laatste cijfer erbij als dat nog ontbreekt. */
@@ -227,7 +227,7 @@ function overviewRows(e, o) {
   rows.push(['Sets', String(e.sets || 0) + (e.emdr2 ? ' (sets van 30 seconden)' : '')]);
   const later = [['na een dag', e.fu1], ['na een week', e.fu7], ['bij de volgende sessie', e.reeval]].filter((x) => x[1] != null && x[1] >= 0).map((x) => x[1] + ' ' + x[0]);
   if (later.length) rows.push(['Spanning later', later.join(', ')]);
-  if (e.away) rows.push(['Ver weg geraakt', plural(e.away, 'keer', 'keer') + ' gemeld tijdens de sets']);
+  if (e.away) rows.push(['Ver weg geraakt', (EN ? plural(e.away, 'time', 'times') : plural(e.away, 'keer', 'keer')) + ' gemeld tijdens de sets']);
   if (isDayKey(e.eventAt)) rows.push(['Datum van het moment', keyDate(e.eventAt) + (e.eventHow ? ', ' + EVENT_WORD[e.eventHow] : '')]);
   if (e.step) rows.push(['Stap in het echt', e.step + (e.stepHow ? ' (' + STEP_WORD[e.stepHow] + ')' : '')]);
   if (o.thoughts && e.positive) rows.push(['Positief gemerkt', e.positive]);
@@ -242,13 +242,13 @@ function overviewBlocks(o, now = Date.now()) {
   const facts = [];
   if (list.length) {
     const groups = eventGroups(list), from = list[list.length - 1].startedAt, to = list[0].startedAt;
-    facts.push(plural(list.length, 'sessie', 'sessies') + ' over ' + plural(groups.length, 'voorval', 'voorvallen') + ', ' + (dayKey(from) === dayKey(to) ? 'op ' + longDate(from) : 'van ' + longDate(from) + ' tot en met ' + longDate(to)) + '.');
+    facts.push(plural(list.length, (EN ? 'session' : 'sessie'), (EN ? 'sessions' : 'sessies')) + ' over ' + plural(groups.length, (EN ? 'event' : 'voorval'), (EN ? 'events' : 'voorvallen')) + ', ' + (dayKey(from) === dayKey(to) ? (EN ? 'on ' : 'op ') + longDate(from) : (EN ? 'from ' : 'van ') + longDate(from) + (EN ? ' to ' : ' tot en met ') + longDate(to)) + '.');
     groups.filter((g) => g.items.length > 1).forEach((g) => {
       const a = g.items[0], z = g.items[g.items.length - 1], l = laterSud(z);
       facts.push('‘' + (z.label || 'Voorval') + '’: ' + g.items.length + ' sessies, spanning van ' + a.sudStart + ' bij het begin naar ' + (l != null ? l + ' bij de laatste terugblik.' : lastSud(z) + ' aan het eind van de laatste sessie.'));
     });
     const away = list.filter((e) => e.away).length;
-    if (away) facts.push('In ' + plural(away, 'sessie', 'sessies') + ' meldde de gebruiker ver weg te raken of dingen onwerkelijk te vinden.');
+    if (away) facts.push('In ' + plural(away, (EN ? 'session' : 'sessie'), (EN ? 'sessions' : 'sessies')) + ' meldde de gebruiker ver weg te raken of dingen onwerkelijk te vinden.');
   }
   Watch.patterns(now).filter((p) => p.ids.some((id) => o.ids.has(id))).forEach((p) => { if (p.kind === 'stuck' || o.thoughts) facts.push(p.report); });
   const pc = Store.get('pcptsd', null);
@@ -256,14 +256,14 @@ function overviewBlocks(o, now = Date.now()) {
   if (facts.length) B.push({ t: 'h2', s: 'Samengevat' }, { t: 'li', items: facts });
   if (list.length) B.push({ t: 'h2', s: 'Sessies' });
   list.forEach((e) => {
-    B.push({ t: 'h3', keep: 170, s: e.label || (e.type === 'flashforward' ? 'Iets wat nog moet komen' : 'Voorval'), sub: longDate(e.startedAt) + ', ' + (e.type === 'flashforward' ? 'flashforward (een beeld van iets wat nog moet komen)' : 'herinnering') + ', ' + (STATUS_WORD[e.status] || e.status || '') });
+    B.push({ t: 'h3', keep: 170, s: e.label || (e.type === 'flashforward' ? 'Iets wat nog moet komen' : 'Voorval'), sub: longDate(e.startedAt) + ', ' + (e.type === 'flashforward' ? 'flashforward (een beeld van iets wat nog moet komen)' : (EN ? 'memory' : 'herinnering')) + ', ' + (STATUS_WORD[e.status] || e.status || '') });
     const v = sudCourse(e);
-    if (v.length) B.push({ t: 'chart', v, cap: 'Spanning tijdens de sessie, ' + plural(v.length, 'meting', 'metingen') + ', van ' + v[0] + ' naar ' + v[v.length - 1] + '.' });
+    if (v.length) B.push({ t: 'chart', v, cap: 'Spanning tijdens de sessie, ' + plural(v.length, (EN ? 'measurement' : 'meting'), (EN ? 'measurements' : 'metingen')) + ', van ' + v[0] + ' naar ' + v[v.length - 1] + '.' });
     B.push({ t: 'dl', rows: overviewRows(e, o) });
   });
   if (o.rest) {
     const rs = Journal.all().filter((e) => e.kind === 'rust' && now - (e.startedAt || 0) < 90 * DAY).slice(0, 60);
-    if (rs.length) B.push({ t: 'h2', s: 'Rustoefeningen, laatste 90 dagen' }, { t: 'dl', rows: rs.map((e) => [longDate(e.startedAt), (e.name || 'Rustoefening') + (e.before != null && e.after != null ? ', spanning ' + e.before + ' naar ' + e.after : '')]) });
+    if (rs.length) B.push({ t: 'h2', s: 'Rustoefeningen, laatste 90 dagen' }, { t: 'dl', rows: rs.map((e) => [longDate(e.startedAt), exName(e) + (e.before != null && e.after != null ? ', spanning ' + e.before + ' naar ' + e.after : '')]) });
   }
   return B;
 }
@@ -344,7 +344,7 @@ function renderOverview(root, params) {
     const day = longDate(Date.now());
     const pdf = Pdf.build(overviewBlocks(o), { title: 'Overzicht uit Deining', footer: 'Overzicht uit Deining, ' + day + (o.name ? ', ' + o.name : '') });
     msg.textContent = 'Even geduld.';
-    msg.textContent = Files.say(await Files.save('deining-overzicht-' + dayKey(Date.now()) + '.pdf', pdf, 'application/pdf'), 'De pdf');
+    msg.textContent = Files.say(await Files.save((EN ? 'deining-overview-' : 'deining-overzicht-') + dayKey(Date.now()) + '.pdf', pdf, 'application/pdf'), 'De pdf');
   });
   $('#ov-copy', root).addEventListener('click', async () => {
     msg.textContent = (await copyText(blocksText(overviewBlocks(o)))) ? 'De tekst staat op je klembord. Plak hem in een mail of document.' : 'Kopiëren lukt hier niet. Je kunt de tekst van het voorbeeld zelf selecteren.';
@@ -451,7 +451,7 @@ function bindBackup(body, done) {
   const msg = (s) => { const m = $('#bk-msg'); if (m) m.textContent = s; };
   $('#bk-save', body).addEventListener('click', async () => {
     msg('Even geduld.');
-    msg(Files.say(await Files.save('deining-reservekopie-' + dayKey(Date.now()) + '.json', Backup.make(), 'application/json'), 'De reservekopie'));
+    msg(Files.say(await Files.save((EN ? 'deining-backup-' : 'deining-reservekopie-') + dayKey(Date.now()) + '.json', Backup.make(), 'application/json'), 'De reservekopie'));
   });
   const file = $('#bk-file', body);
   $('#bk-open', body).addEventListener('click', () => file.click());
@@ -465,7 +465,7 @@ function bindBackup(body, done) {
     const n = d.data.journal.length, here = Journal.all().length;
     const v = await Sheet.open({
       title: 'Kopie terugzetten?',
-      text: 'De kopie' + (d.at ? ' van ' + longDate(d.at) : '') + ' heeft ' + plural(n, 'item', 'items') + ' in het logboek. Op dit apparaat staan er ' + here + '. Samenvoegen laat staan wat je hier hebt. Vervangen wist dat eerst.',
+      text: 'De kopie' + (d.at ? (EN ? ' from ' : ' van ') + longDate(d.at) : '') + ' heeft ' + plural(n, 'item', 'items') + ' in het logboek. Op dit apparaat staan er ' + here + '. Samenvoegen laat staan wat je hier hebt. Vervangen wist dat eerst.',
       options: [{ label: 'Samenvoegen', value: 'merge', kind: 'primary' }, { label: 'Vervangen', value: 'replace', kind: 'danger' }, { label: 'Annuleren', value: null }]
     });
     if (!v) return;

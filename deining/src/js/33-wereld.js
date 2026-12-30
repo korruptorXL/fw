@@ -361,13 +361,13 @@ const Pad = {
 };
 
 /* Op het beginscherm: wat er in je bergplaats ligt. Je kunt het later bovenhalen om te verwerken. */
-const VAULT_NAMES = { fles: ['fles', 'flessen'], kist: ['kistje', 'kistjes'], kluis: ['kluis', 'kluizen'] };
+const VAULT_NAMES = EN ? { fles: ['bottle'], kist: ['wooden box'], kluis: ['safe'] } : { fles: ['fles', 'flessen'], kist: ['kistje', 'kistjes'], kluis: ['kluis', 'kluizen'] };
 function vaultName(it) { return (VAULT_NAMES[it.kind] || VAULT_NAMES.kist)[0]; }
 function vaultHomeHtml() {
   const v = Vault.all();
   if (!v.length) return '';
   const first = v.reduce((a, b) => (a.at < b.at ? a : b));
-  const what = v.length === 1 ? 'Er ligt een ' + vaultName(v[0]) : 'Er liggen ' + v.length + ' dingen';
+  const what = v.length === 1 ? (EN ? 'There is a ' : 'Er ligt een ') + vaultName(v[0]) : (EN ? 'There are ' : 'Er liggen ') + v.length + (EN ? ' things' : ' dingen');
   return '<div class="wrap"><section class="vault-home" id="vault-home" aria-labelledby="vh-h"><h3 id="vh-h">Je bergplaats</h3>' +
     '<p>' + what + ' in je bergplaats, sinds ' + fmtShort(first.at) + '. Het mag daar blijven liggen tot je eraan wilt werken.</p>' +
     '<div class="fu-row"><button type="button" class="link-btn" data-vault-open>Bekijken</button></div></section></div>';

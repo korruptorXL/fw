@@ -11,7 +11,7 @@ fs.rmSync(USERDATA, { recursive: true, force: true });
   const errors = [];
   const app = await electron.launch({
     executablePath: require(path.join(MAC, 'node_modules/electron')),
-    args: ['--no-sandbox', '--user-data-dir=' + USERDATA, MAC]
+    args: ['--no-sandbox', '--lang=nl', '--user-data-dir=' + USERDATA, MAC]
   });
   const win = await app.firstWindow();
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
